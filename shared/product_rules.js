@@ -14,7 +14,8 @@ const SKU_NAME = {
   FIRM:'퍼밍크림 (장벽 크림)', CALM:'카밍 마스크 (크레이 팩)',
   EXO_BLACK:'엑소토카인 블랙', TOCO_LIQ:'토코포르테 (액상)', SCALP_B:'스칼프 부스터 500ml', SCALP_S:'스칼프 샴푸 500ml',
   HAIR_T:'헤어 토닉 500ml',
-  CALCI:'칼리파우더', MJ:'마이크로젝션', DERMA:'더마커런트 세트', AIR:'에어스프레이', ADAPTER:'더블 어댑터',
+  CALCI:'칼리파우더', MJ:'마이크로젝션', DERMA:'마이크로 커런트', AIR:'에어스프레이', ADAPTER:'더블 어댑터',
+  STAND3:'거치대 3구', STAND6:'거치대 6구',
   SUMMER_SET:'여름 피부열 관리 3종 세트', TEST_SKIN:'스킨부스터 5종 테스트', TEST_SCALP:'두피 테스트 구성',
   DEMO:'첫구매 데모 테스트', BANNER:'미니배너 세트 (홍보물)',
   SEMINAR:'오프라인 세미나', EDU:'교육 과정',
@@ -25,6 +26,7 @@ const SKU_COLOR = {
   EXO_BLUE:'#2F80D0', PDRN:'#D34E86', CALCI:'#71747B',
   GEL500:'#A9763F', GEL150:'#C79A5B', LIQMASK:'#22355F', EXO_BLACK:'#111111',
   TOCO_LIQ:'#7A4A1E', MJ:'#E03131', DERMA:'#7048E8', AIR:'#4DABF7', ADAPTER:'#64748B',
+  STAND3:'#94A3B8', STAND6:'#475569',
   FIRM:'#2F9E44', CALM:'#82C91E', SCALP_B:'#B197FC', SCALP_S:'#FF8787', HAIR_T:'#0B7285',
   SUMMER_SET:'#FCC419', TEST_SKIN:'#ADB5BD', TEST_SCALP:'#868E96',
   DEMO:'#D0BFFF', BANNER:'#F783AC',
@@ -59,6 +61,7 @@ function productsOfSku(opt, nm){
     else if(kv.includes('마이크로젝션')) ps.add('MJ');
     else if(kv.includes('더마커런트')) ps.add('DERMA');
     else if(k.includes('퍼밍 재생크림')) ps.add('FIRM');
+    else if(kv.includes('거치대')) ps.add(/6\s*구/.test(kv) ? 'STAND6' : 'STAND3');
     else if(k.includes('더블')) ps.add('ADAPTER');
     else if(k.includes('에어')) ps.add('AIR');
     else if(/^스킨부스터\s*\d+\s*종/.test(k.replace(/\s/g,' '))){
@@ -135,7 +138,8 @@ function productsOfSku(opt, nm){
     else if(nm.includes('퍼밍')&&nm.includes('카밍')){ps.add('FIRM');ps.add('CALM');}
     else if(nm.includes('마이크로젝션')) ps.add('MJ');
     else if(nm.includes('퍼밍')) ps.add('FIRM');
-    else if(nm.includes('더마커런트')) ps.add('DERMA');
+    else if(nm.includes('더마커런트')||nm.includes('마이크로 커런트')||nm.includes('마이크로커런트')) ps.add('DERMA');
+    else if(nm.includes('거치대')) ps.add(/6\s*구/.test(nm) ? 'STAND6' : 'STAND3');
     else if(nm.includes('배너')) ps.add('BANNER');
     // 스킨부스터인데 옵션에 구성 표기가 없는 주문 (두피는 블랙이 기본 구성)
     else if(nm.includes('스킨부스터')) ps.add(nm.includes('두피') ? 'EXO_BLACK' : 'SB_ETC');
@@ -144,12 +148,28 @@ function productsOfSku(opt, nm){
   return [...ps];
 }
 
+/* ══════════════ 서비스 제공 칩 — 제품 라인업 (2026-11-30 정리) ══════════════
+   발송 명세서 포장 프로그램의 '서비스로 넣을 제품' 목록. 묶음과 순서가 그대로 화면에 나온다.
+   SKU_SHORT 는 칩에만 쓰는 짧은 이름 — 묶음 제목이 맥락을 주므로 '스칼프 샴푸 500ml' 같은
+   수식어를 뺀다. 차트 범례·보고서는 계속 SKU_NAME(정식 명칭)을 쓴다. */
+const SKU_SHORT = {
+  TOCO_LIQ:'토코포르테', LIQMASK:'리퀴드마스크',
+  SCALP_S:'샴푸 500ml', SCALP_B:'부스터 500ml', GEL500:'에센스겔 500ml', GEL150:'에센스겔 150ml',
+  FIRM:'퍼밍크림', CALM:'카밍 크레이팩'
+};
+const skuLabel = c => SKU_SHORT[c] || SKU_NAME[c] || c;
+const SERVICE_GROUPS = [
+  {title:'스킨부스터',  skus:['EXO_BLUE','PDRN','TOCO_LIQ','CALCI','LIQMASK','EXO_BLACK']},
+  {title:'500ml 제품',  skus:['SCALP_S','SCALP_B','GEL500','GEL150','HAIR_T']},
+  {title:'그 외',       skus:['DERMA','AIR','ADAPTER','STAND3','STAND6','FIRM','CALM','MJ']}
+];
+
 /* 제품 그룹 (지도 앱의 제품 분류 표에서 사용) — skin=피부 / scalp=두피 / common=공통 / device=디바이스 / etc=세트·기타 */
 const GROUP_OF = {
   EXO_BLUE:'skin', PDRN:'skin', LIQMASK:'skin', GEL500:'skin', GEL150:'skin', FIRM:'skin', CALM:'skin',
   EXO_BLACK:'scalp', TOCO_LIQ:'scalp', SCALP_B:'scalp', SCALP_S:'scalp', HAIR_T:'scalp',
   CALCI:'common',
-  MJ:'device', DERMA:'device', AIR:'device', ADAPTER:'device',
+  MJ:'device', DERMA:'device', AIR:'device', ADAPTER:'device', STAND3:'device', STAND6:'device',
   SUMMER_SET:'etc', TEST_SKIN:'etc', TEST_SCALP:'etc', DEMO:'etc', BANNER:'etc',
   SEMINAR:'etc', EDU:'etc', SB_ETC:'etc', BASE:'etc'
 };
