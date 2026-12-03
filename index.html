@@ -801,6 +801,10 @@ header{background:var(--neu-page);border-bottom:0;box-shadow:0 14px 28px -18px r
 .mjx-r1 .cat + .mjx-edit{margin-left:6px}
 .mjx-r1 b + .mjx-edit, .mjx-r1 .own + .mjx-edit{margin-left:auto}
 .mjxdot.both{background:linear-gradient(135deg,#2F80ED 50%,#111214 50%);color:#fff}
+.ns-realname{display:none;margin-left:6px;font-weight:700;color:#C92A2A;font-size:12px}
+.ns-realname small{font-weight:500;color:var(--mute)}
+body.nsreal .ns-realname{display:inline-block}
+@media print{.ns-realname,#ns-real{display:none!important}}
 </style>
 </head>
 <body>
@@ -1013,6 +1017,7 @@ header{background:var(--neu-page);border-bottom:0;box-shadow:0 14px 28px -18px r
     <input id="ns-addr" type="text" placeholder="신규 입점 희망 주소를 입력하세요 (도로명 주소)">
     <button id="ns-go">위치 검토</button>
     <button id="ns-print" style="display:none">🖨 인쇄 / PDF 저장</button>
+    <button id="ns-real" style="display:none" title="본사 화면에서만 실명 표시 · 인쇄/PDF는 익명">👁 실명 보기</button>
     <button id="ns-mj" class="ns-toggle on" title="신규 전문점 등록을 검토할 분야 — 누를 때마다 피부 → 두피 → 피부+두피">
       <span class="tgdot"></span>전문점 분야 <b id="ns-mj-state">피부</b>
     </button>
@@ -2304,7 +2309,7 @@ function selectReport(i){
   else nbHtml=nb.map((x,k)=>{
     const ls=linesOf(x.o);
     return `<div class="nb-row">
-      <span class="nb-name">${String.fromCharCode(65+k)}샵</span>
+      <span class="nb-name">${String.fromCharCode(65+k)}샵<span class="ns-realname">${esc2(x.s.shop||'')}${x.s.sid?' · '+x.s.sid:''}<br><small>${esc2(x.s.addr||'')} · 누적 ${(x.s.total||0).toLocaleString()}원</small></span></span>
       <span class="nb-dist ${x.m<1000?'close':''}">${fmtDist(x.m)}</span>
       <span class="nb-prods">${ls.length?ls.sort((a,b)=>x.o.p[b][1]-x.o.p[a][1]).map(chip2).join(''):'<span class="hint">주요 제품 라인 없음</span>'}</span>
     </div>`;
@@ -2449,7 +2454,7 @@ function nsPlace(lat,lng,label){
   const supNear=withLL.filter(x=>x.s.mjTotal>0&&x.m<MJ_RADIUS).length;
   const blocked=perField.filter(p=>p.inR.length), edgeF=perField.filter(p=>!p.inR.length&&p.edge.length);
   const fLab=fs.map(f=>FL[f]).join('+');
-  const specRows=p=>p.inR.map((n,k)=>`<div class="mjrow"><span class="mn">${FL[p.f]} 전문점 ${k+1}</span><span class="md">${fmtDist(n.m)}</span><span class="ml"><span class="ent">${(n.x[p.f]||{}).since?'등록 '+n.x[p.f].since:''}</span></span><span class="ms"></span></div>`).join('');
+  const specRows=p=>p.inR.map((n,k)=>`<div class="mjrow"><span class="mn">${FL[p.f]} 전문점 ${k+1}</span><span class="md">${fmtDist(n.m)}</span><span class="ml"><span class="ent">${(n.x[p.f]||{}).since?'등록 '+n.x[p.f].since:''}</span></span><span class="ms"></span></div><div class="ns-realname" style="margin:2px 0 6px">→ ${esc2(n.x.name||n.x.id)}${n.x.owner?' ('+esc2(n.x.owner)+')':''} · ${esc2(n.x.id)}${n.x.addr?' · '+esc2(n.x.addr):''}</div>`).join('');
   const supNote=`<br><small style="font-weight:600">반경 2km 내 마이크로젝션 구매 이력 샵 ${supNear}곳 — 일반 납품샵은 전문점 등록을 제한하지 않습니다 (§2.3).</small>`;
   const seminar=`<div class="ns-seminar"><b>📋 절차 안내</b><br><b>납품샵</b>: 지정 파트너 원장님 또는 배교수님 사전 교육·세미나 이수 후 마이크로젝션 첫 구매로 등록 (지역 제한 없음).<br><b>전문점</b>: 지역 심사 → 전문교육·키트(피부 150만 · 두피 150만 · 피부+두피 200만) → 교육 수료·수료증 → 본사 등록.</div>`;
   let verdict;
@@ -2480,6 +2485,7 @@ function nsPlace(lat,lng,label){
     <div class="rp-prods">${rows||'<p class="hint" style="padding:8px 0">주변에 표시할 파트너가 없습니다.</p>'}</div>
     <div class="ns-foot">※ 파트너 샵의 상호·주소·매출 정보는 표시되지 않습니다. · 거리는 직선거리 기준입니다.${noLL?` · 위치 미확인 파트너 ${noLL}곳은 분석에서 제외되었습니다.`:''}</div>`;
   document.getElementById('ns-print').style.display='inline-block';
+  document.getElementById('ns-real').style.display='inline-block';
   toast('위치 검토 완료');
 }
 document.getElementById('ns-mj').onclick=()=>{
@@ -2488,6 +2494,11 @@ document.getElementById('ns-mj').onclick=()=>{
   if(nsLast) nsPlace(nsLast.lat,nsLast.lng,nsLast.label);   // 즉시 재판정
 };
 document.getElementById('ns-go').onclick=nsAnalyze;
+function esc2(v){ return String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+document.getElementById('ns-real').onclick=()=>{
+  const on=document.body.classList.toggle('nsreal');
+  document.getElementById('ns-real').textContent=on?'🙈 익명으로':'👁 실명 보기';
+};
 document.getElementById('ns-addr').addEventListener('keydown',e=>{ if(e.key==='Enter') nsAnalyze(); });
 document.getElementById('ns-print').onclick=()=>{
   if(nmap && nsPos){
