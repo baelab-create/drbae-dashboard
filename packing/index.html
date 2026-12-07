@@ -740,7 +740,12 @@ function buildEntities(){
     let c=k; while(parent.get(c)!==c){ const n=parent.get(c); parent.set(c,r); c=n; }
     return r;
   };
-  const union = (a,b)=>{ add(a); add(b); const ra=find(a), rb=find(b); if(ra!==rb) parent.set(ra,rb); };
+  const tags = new Map();                    // 루트 → Set(거래처ID) — 신호⑥-b (shared/shop_merge.py UnionFind.tags 와 같은 규칙)
+  const union = (a,b)=>{ add(a); add(b); const ra=find(a), rb=find(b); if(ra!==rb){ parent.set(ra,rb); if(tags.has(ra)){ const t=tags.get(rb)||new Set(); tags.get(ra).forEach(x=>t.add(x)); tags.set(rb,t); tags.delete(ra); } } };
+  // 이름 신호(②·③·②-b) 전용 union — 두 묶음이 각각 거래처ID 를 갖고 있는데 공통 ID 가 없으면 잇지 않는다.
+  // 프랜차이즈 상호(올가드림뷰티 송도점 ↔ 성남 금광동, 원장이 다른 두 샵)가 접두 일치로 한 명세서에 묶이던 문제 (2026-12-06).
+  const conflicts = (a,b)=>{ add(a); add(b); const ta=tags.get(find(a)), tb=tags.get(find(b)); return !!(ta&&ta.size&&tb&&tb.size) && ![...ta].some(x=>tb.has(x)); };
+  const unionName = (a,b)=>{ if(!conflicts(a,b)) union(a,b); };
   // ⚠ 주문자ID·행 단위 상호명은 병합 신호로 쓰지 않는다: 원장이 다른 샵/지인 주소로
   //   대리주문하며 자기 샵명을 적거나(상호명 허브), 한 계정이 여러 샵으로 발송하는
   //   허브 계정이 실존하여, 무관한 샵 수십 곳이 하나로 합쳐지는 사고가 났음
@@ -762,6 +767,8 @@ function buildEntities(){
     const p = normPhone(r[COLS.phone]);      // 같은 전화번호 = 같은 샵 (주소 이전에도 유지됨)
     if(p) union('A:'+a, 'P:'+p);
   });
+  // 신호⑥-b 준비: 마스터 주소키가 속한 묶음에 거래처ID 를 표시 (이름 신호의 충돌 판정용)
+  Object.entries(MASTER).forEach(([sid, m])=>{ (m.addrKeys||[]).forEach(a=>{ if(!a) return; add('A:'+a); const r=find('A:'+a); if(!tags.has(r)) tags.set(r,new Set()); tags.get(r).add(sid); }); });
   // 마스킹 주소 복원 — 네이버는 오래된 주문의 주소 번지를 '*'로 가리되 글자 수는 유지한다.
   // ('지정로 ** (지축동) ***호' ↔ '지정로 17 (지축동) 618호') 같은 샵이 쪼개지므로,
   // '*'를 와일드카드로 보고 길이가 같은 온전한 주소와 대조해 정확히 1곳만 맞으면 잇는다.
@@ -778,7 +785,7 @@ function buildEntities(){
   cntByAddr.forEach((m,a)=>{
     let best=null, bc=0;
     m.forEach((c,n)=>{ if(c>bc){ bc=c; best=n; } });
-    if(best){ union('A:'+a, 'N:'+best); nameSet.add(best); }
+    if(best){ unionName('A:'+a, 'N:'+best); nameSet.add(best); }
   });
   // 대표 상호명 접두 일치 병합 — 상호명은 법상 유일하므로 앞부분이 같으면 같은 샵의 표기
   // 변형으로 본다 (예: "핀에스테틱일산" ≒ "핀에스테틱 일산점"). 짧은 쪽 4자 미만은 제외.
@@ -787,7 +794,7 @@ function buildEntities(){
     for(let j=i+1;j<names.length;j++){
       const s = names[i].length <= names[j].length ? names[i] : names[j];
       const l = names[i].length <= names[j].length ? names[j] : names[i];
-      if(s.length>=4 && l.startsWith(s)) union('N:'+names[i], 'N:'+names[j]);
+      if(s.length>=4 && l.startsWith(s)) unionName('N:'+names[i], 'N:'+names[j]);
     }
   // 신호②-b 보조 상호명 — 샵명이 확실하면 주소·수취인이 달라도 한 샵 (shared/shop_merge.py secondary_names 와 같은 규칙).
   // 대표가 아닌 이름도 ⓐ 그 주소에서 주문 2건 이상 ⓑ 그 이름을 보조로 쓰는 샵이 이 샵 하나뿐이면 연결.
@@ -799,7 +806,7 @@ function buildEntities(){
     if(n!==domOf.get(a)){ if(!minority.has(n)) minority.set(n, new Set()); minority.get(n).add(find('A:'+a)); }
   }));
   cntByAddr.forEach((m,a)=>m.forEach((c,n)=>{
-    if(n!==domOf.get(a) && ordByAddr.get(a).get(n).size>=2 && minority.get(n).size===1) union('A:'+a, 'N:'+n);
+    if(n!==domOf.get(a) && ordByAddr.get(a).get(n).size>=2 && minority.get(n).size===1) unionName('A:'+a, 'N:'+n);
   }));
   // 신호⑥ 거래처 마스터 — 컨트롤 타워·대시보드에서 사람이 합쳐 둔 결정(지점 주소·별칭)을 그대로 반영한다.
   // (shared/shop_merge.py apply_master 와 같은 규칙: 같은 거래처ID의 주소끼리만 잇고 이름으로는 잇지 않는다)
