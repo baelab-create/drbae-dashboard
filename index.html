@@ -41,6 +41,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="core.js?v=1"></script>
+<script src="stock.js?v=1"></script>
 
 <link rel="stylesheet" as="style" crossorigin
   href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
@@ -827,6 +828,7 @@ body.nsreal .ns-realname{display:inline-block}
   <nav class="tabs">
     <button class="tab on" data-pg="status">현황</button>
     <button class="tab" data-pg="packing">발송 명세서</button>
+    <button class="tab" data-pg="stock">재고 관리</button>
     <button class="tab" data-pg="map">전체 납품샵 분포</button>
     <button class="tab" data-pg="report">샵 리포트</button>
     <button class="tab" data-pg="newshop">신규샵 위치 리포트</button>
@@ -1086,6 +1088,7 @@ body.nsreal .ns-realname{display:inline-block}
   </div>
   <iframe id="packingFrame" title="닥터배 발송 명세서"></iframe>
 </div>
+<div class="page-el stkpage" id="page-stock"></div>
 <div class="page-el certpage" id="page-links">
   <div class="cert-bar">
     <span>닥터배 프로페셔널 파트너 포털 — 원장님 전용 링크 허브(파트너 자료실·교육·안내 페이지 모음). 파트너 화면의 "파트너 자료실" 탭이 여는 것과 같은 페이지입니다.</span>
@@ -2188,6 +2191,7 @@ function switchPage(pg){
   if(pg==='links'){ const f=document.getElementById('linksFrame'); if(!f.src) f.src='https://baelab-create.github.io/drbae-links/'; }
   // 발송 명세서: 같은 출처 iframe → 대시보드의 로그인·Firestore 를 그대로 씀 (원본 baelab-orders-private/packing, deploy_dashboard.py 로 배포)
   if(pg==='packing'){ const f=document.getElementById('packingFrame'); if(!f.getAttribute('src')) f.src='packing/index.html?cloud=1'; }
+  if(pg==='stock'){ try{ window.Stock.open(); }catch(e){ console.error(e); } }   // 재고 관리: stock.js (Firestore private/inventory + 발송 데이터)
   if(pg==='report') document.body.classList.add('pg-report');
   else if(pg==='newshop') document.body.classList.add('pg-newshop');
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.pg===pg));
@@ -3106,6 +3110,8 @@ async function initData(){
   if(location.hash==='#cert') switchPage('cert');
   if(location.hash==='#links') switchPage('links');
   if(location.hash==='#packing') switchPage('packing');
+  if(location.hash==='#stock') switchPage('stock');
+  if(curPage==='stock') window.Stock.render();
   toast('게시 데이터를 불러왔습니다 ('+remote.label.split(' · ')[0].replace('게시 데이터 ','')+')');
 }
 
