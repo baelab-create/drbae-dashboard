@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>닥터배 발송 명세서 — 택배 포장 프로그램</title>
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="../shared/product_rules.js?v=20261130"></script>
+<script src="../shared/product_rules.js?v=20261214"></script>
 <style>
   :root{
     --brand:#8E1F2F;          /* 닥터배 딥 버건디 */
@@ -1581,7 +1581,7 @@ async function loadMemosFromServer(){
     await new Promise(resolve=>{
       memoUnsub = CDB.collection('packing_memos').onSnapshot(snap=>{
         const m0 = MEMOS, m = {};
-        snap.forEach(d=>{ const x = d.data(); if(x.key && !x.deleted && x.entry) m[x.key] = x.entry; });
+        snap.forEach(d=>{ const x = d.data(); if(x.key && !x.deleted && x.entry) m[x.key] = normSkus(x.entry); });
         MEMOS = m; mergePendingExtras();
         const changed = JSON.stringify(MEMOS) !== JSON.stringify(m0);
         resolve();
@@ -1592,7 +1592,7 @@ async function loadMemosFromServer(){
   }
   try{
     const res = await fetch('/api/memos', {cache:'no-store'});
-    if(res.ok){ MEMOS = await res.json() || {}; mergePendingExtras(); }
+    if(res.ok){ MEMOS = await res.json() || {}; Object.values(MEMOS).forEach(normSkus); mergePendingExtras(); }
   }catch(e){ console.warn('메모 로딩 실패(서버 미지원?):', e.message); }
 }
 let memoSaveTimer = null;

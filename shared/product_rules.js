@@ -13,7 +13,7 @@ const SKU_NAME = {
   LIQMASK:'엑소토카인 리퀴드 마스크', GEL500:'엑소토카인 에센스겔 500ml', GEL150:'엑소토카인 에센스겔 150ml',
   FIRM:'퍼밍크림 (장벽 크림)', CALM:'카밍 마스크 (크레이 팩)',
   EXO_BLACK:'엑소토카인 블랙', TOCO_LIQ:'토코포르테 (액상)', SCALP_B:'스칼프 부스터 500ml', SCALP_S:'스칼프 샴푸 500ml',
-  HAIR_T:'헤어 토닉 500ml',
+  /* 헤어 토닉 500ml 는 스칼프 부스터 500ml 와 같은 제품 — 2026-12-14 SCALP_B 로 통일 (HAIR_T 코드 폐지) */
   CALCI:'칼리파우더', MJ:'마이크로젝션', DERMA:'마이크로 커런트', AIR:'에어스프레이', ADAPTER:'더블 어댑터',
   STAND3:'거치대 3구', STAND6:'거치대 6구',
   SUMMER_SET:'여름 피부열 관리 3종 세트', TEST_SKIN:'스킨부스터 5종 테스트', TEST_SCALP:'두피 테스트 구성',
@@ -27,7 +27,7 @@ const SKU_COLOR = {
   GEL500:'#A9763F', GEL150:'#C79A5B', LIQMASK:'#22355F', EXO_BLACK:'#111111',
   TOCO_LIQ:'#7A4A1E', MJ:'#E03131', DERMA:'#7048E8', AIR:'#4DABF7', ADAPTER:'#64748B',
   STAND3:'#94A3B8', STAND6:'#475569',
-  FIRM:'#2F9E44', CALM:'#82C91E', SCALP_B:'#B197FC', SCALP_S:'#FF8787', HAIR_T:'#0B7285',
+  FIRM:'#2F9E44', CALM:'#82C91E', SCALP_B:'#B197FC', SCALP_S:'#FF8787',
   SUMMER_SET:'#FCC419', TEST_SKIN:'#ADB5BD', TEST_SCALP:'#868E96',
   DEMO:'#D0BFFF', BANNER:'#F783AC',
   SEMINAR:'#CED4DA',             // 오프라인 세미나 (기존 '기타' 회색 유지 요청)
@@ -94,7 +94,7 @@ function productsOfSku(opt, nm){
     else if(k.includes('재생크림+크레이팩')){ps.add('FIRM');ps.add('CALM');}
     else if(k.includes('스칼프 부스터')) ps.add('SCALP_B');
     else if(k.includes('스칼프 샴푸')||k.includes('헤어 샴푸')) ps.add('SCALP_S');   // 두피 샴푸 500 (표기 2종)
-    else if(k.includes('토닉')) ps.add('HAIR_T');                                   // 헤어 토닉 500
+    else if(k.includes('토닉')) ps.add('SCALP_B');                                  // 옛 표기 '헤어 토닉' = 스칼프 부스터
     // ⚠ '수료증'은 세미나 옵션(성함(수료증용))에도 쓰이므로 근거로 삼지 않는다
     else if(k.includes('교육')) ps.add('EDU');   // 예: "교육 과정 선택: CASE 2 [피부] + 두피 기초"
     else if(k.includes('[피부] 스킨부스터')) ps.add('TEST_SKIN');
@@ -128,7 +128,7 @@ function productsOfSku(opt, nm){
     // 실제 발송 제품은 같은 주문의 다른 행(500ml 헤어 샴푸/토닉 등)으로 따로 들어오므로
     // 여기서 제품으로 세면 이중 계상이 된다.
     else if(nm.includes('샴푸') && nm.includes('토닉')) ps.add('BASE');
-    else if(nm.includes('토닉')) ps.add('HAIR_T');
+    else if(nm.includes('토닉')) ps.add('SCALP_B');
     else if(nm.includes('샴푸')) ps.add('SCALP_S');
     else if(nm.includes('리퀴드')&&nm.includes('마스크')) ps.add('LIQMASK');
     else if(nm.includes('에센스겔')||nm.includes('에센스 겔'))
@@ -157,17 +157,26 @@ const SKU_SHORT = {
   SCALP_S:'샴푸 500ml', SCALP_B:'부스터 500ml', GEL500:'에센스겔 500ml', GEL150:'에센스겔 150ml',
   FIRM:'퍼밍크림', CALM:'카밍 크레이팩'
 };
+/* 폐지된 코드 → 지금 코드. 예전에 저장된 서비스 메모(products:['HAIR_T'])를 읽을 때 쓴다 */
+const SKU_ALIAS = {HAIR_T:'SCALP_B'};
+function normSkus(e){
+  if(!e || !Array.isArray(e.products) || !e.products.some(c=>SKU_ALIAS[c])) return e;
+  const ps = [], q = {};
+  for(const c0 of e.products){ const c = SKU_ALIAS[c0] || c0; if(!ps.includes(c)){ ps.push(c); q[c] = 0; } q[c] += ((e.qty||{})[c0] || 1); }
+  e.products = ps; e.qty = Object.assign({}, e.qty, q); for(const k in SKU_ALIAS) delete e.qty[k];
+  return e;
+}
 const skuLabel = c => SKU_SHORT[c] || SKU_NAME[c] || c;
 const SERVICE_GROUPS = [
   {title:'스킨부스터',  skus:['EXO_BLUE','PDRN','TOCO_LIQ','CALCI','LIQMASK','EXO_BLACK']},
-  {title:'500ml 제품',  skus:['SCALP_S','SCALP_B','GEL500','GEL150','HAIR_T']},
+  {title:'500ml 제품',  skus:['SCALP_S','SCALP_B','GEL500','GEL150']},
   {title:'그 외',       skus:['DERMA','AIR','ADAPTER','STAND3','STAND6','FIRM','CALM','MJ']}
 ];
 
 /* 제품 그룹 (지도 앱의 제품 분류 표에서 사용) — skin=피부 / scalp=두피 / common=공통 / device=디바이스 / etc=세트·기타 */
 const GROUP_OF = {
   EXO_BLUE:'skin', PDRN:'skin', LIQMASK:'skin', GEL500:'skin', GEL150:'skin', FIRM:'skin', CALM:'skin',
-  EXO_BLACK:'scalp', TOCO_LIQ:'scalp', SCALP_B:'scalp', SCALP_S:'scalp', HAIR_T:'scalp',
+  EXO_BLACK:'scalp', TOCO_LIQ:'scalp', SCALP_B:'scalp', SCALP_S:'scalp',
   CALCI:'common',
   MJ:'device', DERMA:'device', AIR:'device', ADAPTER:'device', STAND3:'device', STAND6:'device',
   SUMMER_SET:'etc', TEST_SKIN:'etc', TEST_SCALP:'etc', DEMO:'etc', BANNER:'etc',
