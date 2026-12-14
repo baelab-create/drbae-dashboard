@@ -21,19 +21,27 @@ const GROUPS_FALLBACK = [
   {title:'500ml 제품', skus:['SCALP_S','SCALP_B','GEL500','GEL150','HAIR_T']},
   {title:'그 외',      skus:['DERMA','AIR','ADAPTER','STAND3','STAND6','FIRM','CALM','MJ']}
 ];
-/* 재고 단위 — 스킨부스터·마이크로젝션은 박스, 500ml·150ml 는 병, 나머지는 개 */
+/* 재고 단위(= 재고 조사표의 EA) — 스킨부스터·마이크로젝션은 박스, 500ml·150ml 는 병, 나머지는 개 */
 const BOX = new Set(['EXO_BLUE','PDRN','TOCO_LIQ','CALCI','LIQMASK','EXO_BLACK','MJ']);
 const BOTTLE = new Set(['SCALP_S','SCALP_B','GEL500','GEL150','HAIR_T']);
 const unitOf = c => BOX.has(c) ? '박스' : BOTTLE.has(c) ? '병' : '개';
 /* 구성품이 주문 글자에 적혀 있지 않아 자동으로 뺄 수 없는 것 */
 const MANUAL = {SUMMER_SET:'여름 3종 세트', TEST_SKIN:'피부 테스트 구성', TEST_SCALP:'두피 테스트 구성',
                 DEMO:'첫구매 데모', SB_ETC:'스킨부스터(구성 미표기)', EDU:'교육·전문점 구성 키트'};
+/* 카톤(겉박스) 한 개에 들어가는 수량 — 실사 때 '카톤 수 + 낱개'로 넣으면 합쳐서 계산한다 (2026-12-14 확인 규격) */
+const PACK = {EXO_BLUE:27, PDRN:27, TOCO_LIQ:27, EXO_BLACK:27, LIQMASK:27, CALCI:27, GEL500:18, GEL150:32, HAIR_T:42};
+const cartons = (sku, n) => { const p = PACK[sku]; if(!p || n==null || isNaN(n) || n<0) return ''; return Math.floor(n/p)+'카톤 + '+fmt(n - Math.floor(n/p)*p); };
+/* 재고 조사표의 제품명 → 품목 (위에서부터 먼저 맞는 것) */
+const NAMEKEY = [[/블랙/,'EXO_BLACK'],[/마스크/,'LIQMASK'],[/겔.*150|150.*겔/,'GEL150'],[/겔/,'GEL500'],[/토닉/,'HAIR_T'],[/샴푸/,'SCALP_S'],
+  [/부스터\s*500|스칼프\s*부스터/,'SCALP_B'],[/마이크로\s*젝션/,'MJ'],[/에어\s*(건|스프레이)/,'AIR'],[/어댑터|아답터/,'ADAPTER'],
+  [/거치대.*6/,'STAND6'],[/거치대/,'STAND3'],[/커런트/,'DERMA'],[/퍼밍/,'FIRM'],[/카밍|크레이/,'CALM'],
+  [/피디로엔/,'PDRN'],[/토코/,'TOCO_LIQ'],[/칼리/,'CALCI'],[/엑소토카인/,'EXO_BLUE']];
 const IGNORE = new Set(['BASE','BANNER','SEMINAR']);   // 재고와 무관 (택배비·홍보물·세미나 결제)
 
 let R = null;                 // product_rules.js 에서 꺼낸 함수·표
 let INV = {base:{}, low:{}, moves:[]};
 let loaded = false, loading = null;
-let EDIT = false, OPEN = null, CALC = null;
+let EDIT = false, OPEN = null, CALC = null, PASTE = false, FILL = null;
 let ROWCACHE = null, ROWSRC = null;
 
 const $ = id => document.getElementById(id);
@@ -219,6 +227,11 @@ const CSS = `
 .stk-in{font-family:inherit;font-size:13px;font-weight:700;border:0;border-radius:10px;padding:7px 9px;background:#fff;box-shadow:inset 2px 2px 5px rgba(160,168,180,.5);color:#2A2E36;outline:none;min-width:0;box-sizing:border-box}
 .stk-in:focus{box-shadow:inset 2px 2px 5px rgba(160,168,180,.5),0 0 0 2px var(--neu-blue,#2F80ED)}
 .stk-in.num{width:78px;text-align:right;font-variant-numeric:tabular-nums}
+.stk-in.ct{width:52px}.stk-in.lo{width:60px}
+.stk-ctn{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#7A828E}
+.stk-paste{background:var(--neu-card-in,#E4E7EB);box-shadow:var(--neu-in-sm);border-radius:16px;padding:12px 14px;margin:-4px 0 14px}
+.stk-paste textarea{display:block;width:100%;height:150px;resize:vertical;font-family:inherit;font-size:12px;font-weight:500;line-height:1.5;white-space:pre;margin:8px 0}
+.stk-paste p{margin:0;font-size:12px;color:#5A626E;line-height:1.55}
 .stk-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .stk-t{width:100%;border-collapse:collapse;font-size:13px;min-width:860px}
 .stk-t th{font-size:11px;font-weight:700;color:#7A828E;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid rgba(160,168,180,.35)}
@@ -255,7 +268,47 @@ function mount(){
   const st = document.createElement('style'); st.id = 'stk-style'; st.textContent = CSS; document.head.appendChild(st);
   const pg = $('page-stock');
   pg.addEventListener('click', onClick);
+  pg.addEventListener('input', e=>{ const i = e.target.closest('[data-ct],[data-n]'); if(i) showTotal(i.dataset.ct || i.dataset.n); });
   pg.addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.closest('#stk-move')){ e.preventDefault(); addMove(); } });
+}
+
+/* 카톤 수 + 낱개 → 합계 표시 */
+function showTotal(sku){
+  const el = document.querySelector('#page-stock [data-tot="'+sku+'"]'); if(!el) return;
+  const q = s => document.querySelector('#page-stock ['+s+'="'+sku+'"]');
+  const ct = num((q('data-ct')||{}).value), n = num((q('data-n')||{}).value);
+  el.textContent = (ct===null && n===null) ? '카톤당 '+PACK[sku] : (isNaN(ct)||isNaN(n)) ? '숫자 확인' : '= '+fmt((ct||0)*PACK[sku]+(n||0))+unitOf(sku);
+}
+/* 재고 조사표(엑셀·문서에서 복사한 글자)를 읽어 품목별 수량으로 — {v:{SKU:{ct,n}}, date, found, miss} */
+function parseSheet(txt){
+  const v = {}, miss = []; let date = '';
+  const dm = String(txt).match(/(20\d{2})\s*[년.\-\/]\s*(\d{1,2})\s*[월.\-\/]\s*(\d{1,2})/);
+  if(dm) date = dm[1]+'-'+pad(+dm[2])+'-'+pad(+dm[3]);
+  for(const raw of String(txt).split(/\r?\n/)){
+    const line = raw.trim(); if(!line || /합계|요약|전체/.test(line)) continue;
+    const cells = line.split(/\t|\s{2,}|\|/).map(x=>x.trim()).filter(x=>x!=='');
+    const ni = cells.findIndex(x=>/[가-힣A-Za-z]{2,}/.test(x) && !/^(없음|EA|개|박스|병)$/i.test(x)); if(ni<0) continue;
+    const name = cells[ni], key = NAMEKEY.find(k=>k[0].test(name));
+    const nums = cells.slice(ni+1).map(x=>{ const t = x.replace(/,/g,'').replace(/\s*(EA|개|박스|병)$/i,''); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null; });
+    const only = nums.filter(x=>x!==null); if(!only.length) continue;       // 수량이 없는 줄(제목·설명)
+    if(!key){ miss.push(name); continue; }
+    const sku = key[1]; if(v[sku] || !R.set.has(sku)) continue;
+    const total = only[only.length-1], p = PACK[sku];
+    if(!p){ v[sku] = {n:String(total)}; continue; }
+    let ct = Math.floor(total/p), lo = total - ct*p;
+    if(nums.length>=4 && nums[nums.length-3]!==null && nums[nums.length-2]!==null && nums[nums.length-3]*p + nums[nums.length-2] === total){ ct = nums[nums.length-3]; lo = nums[nums.length-2]; }
+    v[sku] = {ct:String(ct), n:String(lo)};
+  }
+  return {v, date, found:Object.keys(v).length, miss};
+}
+function fillFromPaste(){
+  const r = parseSheet(($('stk-paste')||{}).value||'');
+  if(!r.found){ say('표에서 제품 수량을 찾지 못했습니다'); return; }
+  const keep = collectEdit();
+  for(const k in r.v) keep.v[k] = Object.assign(keep.v[k]||{}, r.v[k]);
+  if(r.date && r.date <= ymdOf(new Date()) && String(keep.when||'').slice(0,10) !== r.date) keep.when = r.date+'T18:00';
+  FILL = keep; PASTE = false; render();
+  say('✓ '+r.found+'품목을 채웠습니다 — 확인 후 저장을 눌러 주세요'+(r.miss.length?' (못 알아본 줄 '+r.miss.length+'개)':''));
 }
 
 function nowLocal(){ const d = new Date(); return ymdOf(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes()); }
@@ -263,7 +316,7 @@ function nowLocal(){ const d = new Date(); return ymdOf(d)+'T'+pad(d.getHours())
 function render(){
   const pg = $('page-stock'); if(!pg) return;
   if(!R || !loaded){ pg.innerHTML = '<div class="stk-wrap"><div class="stk-empty">재고 데이터를 불러오는 중…</div></div>'; return; }
-  const keep = EDIT ? collectEdit() : null;
+  const keep = FILL || (EDIT ? collectEdit() : null); FILL = null;
   const c = calc(), rowsN = (window.__rows||[]).length;
   let h = `<div class="stk-wrap">
   <div class="stk-head">
@@ -287,8 +340,10 @@ function render(){
       <span>재고 실사 입력</span>
       <label>실사 시각 <input type="datetime-local" class="stk-in" id="stk-when" value="${E(keep&&keep.when||nowLocal())}"></label>
       <span style="font-weight:600;color:#7A828E;font-size:12px">센 수량만 넣으면 됩니다. 빈칸은 그대로 둡니다. 이 시각 이후 발송분부터 차감됩니다.</span>
-      <span style="margin-left:auto;display:flex;gap:8px"><button class="stk-btn sm" data-a="cancel">취소</button><button class="stk-btn sm k" data-a="save">저장</button></span>
-    </div>`;
+      <span style="margin-left:auto;display:flex;gap:8px"><button class="stk-btn sm" data-a="paste">▤ 재고표 붙여넣기</button><button class="stk-btn sm" data-a="cancel">취소</button><button class="stk-btn sm k" data-a="save">저장</button></span>
+    </div>` + (PASTE ? `<div class="stk-paste"><p>재고 조사표를 통째로 복사해 붙여 넣으면 제품명과 수량(카톤 수·낱개·총 재고)을 읽어 아래 칸을 채웁니다. '기준일'이 적혀 있으면 실사 시각도 그 날짜로 맞춥니다. 저장 전에 화면에서 확인할 수 있습니다.</p>
+      <textarea class="stk-in" id="stk-paste" placeholder="No.	제품명	카톤당 입수량	카톤 박스	별도 EA	총 재고"></textarea>
+      <button class="stk-btn sm k" data-a="fill">칸 채우기</button></div>` : '');
   h += `<div class="stk-scroll"><table class="stk-t"><thead><tr>
     <th>제품</th><th>실사 재고</th><th>입고·조정</th><th>주문 출고</th><th>서비스 출고</th><th>현재고</th><th>미발송 접수</th><th>가용 재고</th><th>안전재고</th><th>최근 30일 출고</th><th>상태</th></tr></thead><tbody>`;
   for(const g of R.groups){
@@ -296,8 +351,10 @@ function render(){
     for(const sku of g.skus){
       const s = c.S[sku], u = unitOf(sku), b = s.base;
       const kv = keep && keep.v[sku] || {};
+      const pk = PACK[sku];
       const baseCell = EDIT
-        ? `<input class="stk-in num" inputmode="decimal" data-n="${sku}" placeholder="${s.cur==null?'수량':fmt(s.cur)}" value="${E(kv.n||'')}">`
+        ? (pk ? `<span class="stk-ctn"><input class="stk-in num ct" inputmode="numeric" data-ct="${sku}" placeholder="카톤" value="${E(kv.ct||'')}">카톤 +<input class="stk-in num lo" inputmode="decimal" data-n="${sku}" placeholder="낱개" value="${E(kv.n||'')}"></span><span class="sub" data-tot="${sku}">카톤당 ${pk}</span>`
+              : `<input class="stk-in num" inputmode="decimal" data-n="${sku}" placeholder="${s.cur==null?'수량':fmt(s.cur)}" value="${E(kv.n||'')}">`)
         : (b ? `${fmt(b.n)}<span class="sub">${stamp(b.ts||Date.parse(b.date))}</span>` : '<span class="stk-pill none">미입력</span>');
       const lowCell = EDIT
         ? `<input class="stk-in num" inputmode="decimal" data-low="${sku}" value="${E(kv.low!=null?kv.low:(s.low!=null?s.low:''))}">`
@@ -310,7 +367,7 @@ function render(){
         <td class="${s.inn>0?'pos':s.inn<0?'neg':'dim'}">${s.base?(s.inn>0?'+':'')+fmt(s.inn):'–'}</td>
         <td class="neg${z(s.ord)}">${s.base?(s.ord?'−':'')+fmt(s.ord):'–'}</td>
         <td class="neg${z(s.svc)}">${s.base?(s.svc?'−':'')+fmt(s.svc):'–'}</td>
-        <td class="cur">${fmt(s.cur)}</td>
+        <td class="cur">${fmt(s.cur)}${pk && s.cur!=null && s.cur>=0 ? `<span class="sub">${cartons(sku, s.cur)}</span>` : ''}</td>
         <td class="neg${z(s.pend)}">${s.pend?'−'+fmt(s.pend):'0'}</td>
         <td class="av">${fmt(s.avail)}</td>
         <td>${lowCell}</td>
@@ -355,6 +412,7 @@ function render(){
   } else h += '<div class="stk-empty">없습니다.</div>';
   h += `</div></div>`;
   pg.innerHTML = h;
+  if(EDIT) Object.keys(PACK).forEach(showTotal);
 }
 
 function detail(s){
@@ -375,6 +433,7 @@ function detail(s){
 function collectEdit(){
   const v = {};
   document.querySelectorAll('#page-stock [data-n]').forEach(i=>{ (v[i.dataset.n] = v[i.dataset.n]||{}).n = i.value; });
+  document.querySelectorAll('#page-stock [data-ct]').forEach(i=>{ (v[i.dataset.ct] = v[i.dataset.ct]||{}).ct = i.value; });
   document.querySelectorAll('#page-stock [data-low]').forEach(i=>{ (v[i.dataset.low] = v[i.dataset.low]||{}).low = i.value; });
   return {v, when: ($('stk-when')||{}).value};
 }
@@ -388,7 +447,9 @@ async function saveEdit(){
   const c = CALC || calc(), base = {}, low = {}, logs = [], FV = firebase.firestore.FieldValue;
   const at = ymdOf(new Date())+' '+pad(new Date().getHours())+':'+pad(new Date().getMinutes());
   for(const sku of R.skus){
-    const x = v[sku]||{}, n = num(x.n), lw = num(x.low);
+    const x = v[sku]||{}, lw = num(x.low), ct = PACK[sku] ? num(x.ct) : null, lo = num(x.n);
+    if((ct!==null && (isNaN(ct) || ct<0 || ct%1)) ){ say(R.label(sku)+' 카톤 수를 확인해 주세요'); return; }
+    const n = (ct===null && lo===null) ? null : (ct||0)*(PACK[sku]||0) + (lo===null ? 0 : lo);
     if(n!==null){
       if(isNaN(n) || n<0){ say(R.label(sku)+' 수량을 확인해 주세요'); return; }
       base[sku] = {n, date: ymdOf(d), ts: d.getTime(), at};
@@ -439,10 +500,10 @@ async function delMove(id){
 
 function downloadCsv(){
   const c = CALC || calc(), q = v => '"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const rows = [['구분','제품','단위','실사 재고','실사 시각','입고·조정','주문 출고','서비스 출고','현재고','미발송 접수','가용 재고','안전재고','최근 30일 출고','상태']];
+  const rows = [['구분','제품','단위','실사 재고','실사 시각','입고·조정','주문 출고','서비스 출고','현재고','카톤 환산','카톤당 입수량','미발송 접수','가용 재고','안전재고','최근 30일 출고','상태']];
   for(const g of R.groups) for(const sku of g.skus){ const s = c.S[sku];
     rows.push([g.title, R.SKU_NAME[sku]||sku, unitOf(sku), s.base?s.base.n:'', s.base?s.base.at||s.base.date:'', s.base?s.inn:'', s.base?s.ord:'', s.base?s.svc:'',
-      s.cur==null?'':Math.round(s.cur*10)/10, s.pend, s.avail==null?'':Math.round(s.avail*10)/10, s.low==null?'':s.low, Math.round(s.out30*10)/10, {ok:'정상',low:'부족',out:'품절',none:'미입력'}[s.st]]); }
+      s.cur==null?'':Math.round(s.cur*10)/10, s.cur==null?'':cartons(sku, s.cur), PACK[sku]||'', s.pend, s.avail==null?'':Math.round(s.avail*10)/10, s.low==null?'':s.low, Math.round(s.out30*10)/10, {ok:'정상',low:'부족',out:'품절',none:'미입력'}[s.st]]); }
   const blob = new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '닥터배_재고현황_'+ymdOf(new Date())+'.csv';
   document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
@@ -452,8 +513,10 @@ function onClick(e){
   const a = e.target.closest('[data-a]');
   if(a){
     const k = a.dataset.a;
-    if(k==='edit'){ EDIT = true; OPEN = null; render(); }
-    else if(k==='cancel'){ EDIT = false; render(); }
+    if(k==='edit'){ EDIT = true; OPEN = null; PASTE = false; render(); }
+    else if(k==='cancel'){ EDIT = false; PASTE = false; render(); }
+    else if(k==='paste'){ PASTE = !PASTE; render(); if(PASTE && $('stk-paste')) $('stk-paste').focus(); }
+    else if(k==='fill') fillFromPaste();
     else if(k==='save') saveEdit();
     else if(k==='move') addMove();
     else if(k==='del') delMove(a.dataset.id);
@@ -481,5 +544,5 @@ async function open(){
   catch(e){ loading = null; console.error(e); pg.innerHTML = '<div class="stk-wrap"><div class="stk-empty">재고 데이터를 불러오지 못했습니다: '+E(e.message||e)+'</div></div>'; }
 }
 
-window.Stock = {open, render:()=>{ if(loaded) render(); }, _unitsOf:(o,p,q)=>unitsOf(o,p,q), _loadRules:loadRules};
+window.Stock = {open, render:()=>{ if(loaded) render(); }, _unitsOf:(o,p,q)=>unitsOf(o,p,q), _loadRules:loadRules, _parseSheet:parseSheet};
 })();
