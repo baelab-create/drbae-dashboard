@@ -18,7 +18,7 @@
 const DOC = ['private','inventory'];
 const GROUPS_FALLBACK = [
   {title:'스킨부스터', skus:['EXO_BLUE','PDRN','TOCO_LIQ','CALCI','LIQMASK','EXO_BLACK']},
-  {title:'500ml 제품', skus:['SCALP_S','SCALP_B','GEL500','GEL150','HAIR_T']},
+  {title:'500ml 제품', skus:['SCALP_S','SCALP_B','GEL500','GEL150']},
   {title:'그 외',      skus:['DERMA','AIR','ADAPTER','STAND3','STAND6','FIRM','CALM','MJ']}
 ];
 /* 재고 단위(= 재고 조사표의 EA) — 스킨부스터·마이크로젝션은 박스, 500ml·150ml 는 병, 나머지는 개 */
@@ -29,10 +29,13 @@ const unitOf = c => BOX.has(c) ? '박스' : BOTTLE.has(c) ? '병' : '개';
 const MANUAL = {SUMMER_SET:'여름 3종 세트', TEST_SKIN:'피부 테스트 구성', TEST_SCALP:'두피 테스트 구성',
                 DEMO:'첫구매 데모', SB_ETC:'스킨부스터(구성 미표기)', EDU:'교육·전문점 구성 키트'};
 /* 카톤(겉박스) 한 개에 들어가는 수량 — 실사 때 '카톤 수 + 낱개'로 넣으면 합쳐서 계산한다 (2026-12-14 확인 규격) */
-const PACK = {EXO_BLUE:27, PDRN:27, TOCO_LIQ:27, EXO_BLACK:27, LIQMASK:27, CALCI:27, GEL500:18, GEL150:32, HAIR_T:42};
+const PACK = {EXO_BLUE:27, PDRN:27, TOCO_LIQ:27, EXO_BLACK:27, LIQMASK:27, CALCI:27, GEL500:18, GEL150:32, SCALP_S:18, SCALP_B:42};
+/* 같은 실물을 가리키는 코드 — 헤어 토닉 500ml = 스칼프 부스터 500ml (2026-12-14 스칼프 부스터로 통일) */
+const ALIAS = {TOCO_BRN:'TOCO_LIQ', HAIR_T:'SCALP_B'};
+const canon = c => ALIAS[c] || c;
 const cartons = (sku, n) => { const p = PACK[sku]; if(!p || n==null || isNaN(n) || n<0) return ''; return Math.floor(n/p)+'카톤 + '+fmt(n - Math.floor(n/p)*p); };
 /* 재고 조사표의 제품명 → 품목 (위에서부터 먼저 맞는 것) */
-const NAMEKEY = [[/블랙/,'EXO_BLACK'],[/마스크/,'LIQMASK'],[/겔.*150|150.*겔/,'GEL150'],[/겔/,'GEL500'],[/토닉/,'HAIR_T'],[/샴푸/,'SCALP_S'],
+const NAMEKEY = [[/블랙/,'EXO_BLACK'],[/마스크/,'LIQMASK'],[/겔.*150|150.*겔/,'GEL150'],[/겔/,'GEL500'],[/토닉/,'SCALP_B'],[/샴푸/,'SCALP_S'],
   [/부스터\s*500|스칼프\s*부스터/,'SCALP_B'],[/마이크로\s*젝션/,'MJ'],[/에어\s*(건|스프레이)/,'AIR'],[/어댑터|아답터/,'ADAPTER'],
   [/거치대.*6/,'STAND6'],[/거치대/,'STAND3'],[/커런트/,'DERMA'],[/퍼밍/,'FIRM'],[/카밍|크레이/,'CALM'],
   [/피디로엔/,'PDRN'],[/토코/,'TOCO_LIQ'],[/칼리/,'CALCI'],[/엑소토카인/,'EXO_BLUE']];
@@ -61,13 +64,13 @@ async function loadRules(){
     + 'SERVICE_GROUPS:(typeof SERVICE_GROUPS!=="undefined"?SERVICE_GROUPS:null),'
     + 'skuLabel:(typeof skuLabel!=="undefined"?skuLabel:null),'
     + 'fix:(typeof fixProductTypos!=="undefined"?fixProductTypos:null)};')();
-  R.groups = R.SERVICE_GROUPS || GROUPS_FALLBACK;
-  R.label = c => (R.skuLabel ? R.skuLabel(c) : (R.SKU_NAME[c]||c));
+  R.groups = (R.SERVICE_GROUPS || GROUPS_FALLBACK).map(g=>({title:g.title, skus:g.skus.filter(c=>!ALIAS[c])}));
+  R.label = c => c==='SCALP_B' ? '스칼프 부스터 500ml' : (R.skuLabel ? R.skuLabel(c) : (R.SKU_NAME[c]||c));
   R.fix = R.fix || (s=>String(s==null?'':s));
   R.skus = R.groups.flatMap(g=>g.skus);
   R.set = new Set(R.skus);
   R.byName = {};
-  for(const c in R.SKU_NAME) R.byName[R.SKU_NAME[c].replace(/\s/g,'')] = (c==='TOCO_BRN' ? 'TOCO_LIQ' : c);
+  for(const c in R.SKU_NAME) R.byName[R.SKU_NAME[c].replace(/\s/g,'')] = canon(c);
   return R;
 }
 
@@ -81,11 +84,11 @@ function unitsOf(opt, nm, qty){
   if(svc){
     const name = p.replace(/^\s*\[서비스\]\s*/,'').trim();
     let sku = R.byName[name.replace(/\s/g,'')];
-    if(!sku){ const cs = R.productsOfSku(o, name).filter(c=>R.set.has(c)); sku = cs[0]; }
+    if(!sku){ const cs = R.productsOfSku(o, name).map(canon).filter(c=>R.set.has(c)); sku = cs[0]; }
     if(!sku) return {svc, items:[], manual:'서비스 제품을 알아보지 못함', guess:false};
     return {svc, items:[{sku, n:q}], manual:'', guess:false};
   }
-  const cs = R.productsOfSku(o, p).map(c=>c==='TOCO_BRN'?'TOCO_LIQ':c);
+  const cs = [...new Set(R.productsOfSku(o, p).map(canon))];
   const po = o.split(/\s\/\s/).filter(x=>!/샵|인스타|성함|파트너/.test(x.split(/[:：]/)[0])).join(' / ');
   const man = cs.find(c=>MANUAL[c]);
   if(man) return {svc, items:[], manual:(man==='EDU' && /여름/.test(p)) ? MANUAL.SUMMER_SET : MANUAL[man], guess:false};
