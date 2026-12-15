@@ -63,6 +63,7 @@ async function loadRules(){
   R = new Function(txt + '\n;return {productsOfSku, SKU_NAME, SKU_COLOR,'
     + 'SERVICE_GROUPS:(typeof SERVICE_GROUPS!=="undefined"?SERVICE_GROUPS:null),'
     + 'skuLabel:(typeof skuLabel!=="undefined"?skuLabel:null),'
+    + 'promoCase:(typeof promoCase!=="undefined"?promoCase:null),'
     + 'fix:(typeof fixProductTypos!=="undefined"?fixProductTypos:null)};')();
   R.groups = (R.SERVICE_GROUPS || GROUPS_FALLBACK).map(g=>({title:g.title, skus:g.skus.filter(c=>!ALIAS[c])}));
   R.label = c => c==='SCALP_B' ? '스칼프 부스터 500ml' : (R.skuLabel ? R.skuLabel(c) : (R.SKU_NAME[c]||c));
@@ -88,6 +89,8 @@ function unitsOf(opt, nm, qty){
     if(!sku) return {svc, items:[], manual:'서비스 제품을 알아보지 못함', guess:false};
     return {svc, items:[{sku, n:q}], manual:'', guess:false};
   }
+  const pc = R.promoCase && R.promoCase(o, p);             // 마이크로젝션 프로모션 CASE 1~4 — 구성표(product_rules.js PROMO_CASES)대로 차감
+  if(pc) return {svc, items:Object.keys(pc.items).map(k=>({sku:canon(k), n:pc.items[k]*q})).filter(x=>R.set.has(x.sku)), manual:'', guess:false};
   const cs = [...new Set(R.productsOfSku(o, p).map(canon))];
   const po = o.split(/\s\/\s/).filter(x=>!/샵|인스타|성함|파트너/.test(x.split(/[:：]/)[0])).join(' / ');
   const man = cs.find(c=>MANUAL[c]);

@@ -173,6 +173,35 @@ const SERVICE_GROUPS = [
   {title:'그 외',       skus:['DERMA','AIR','ADAPTER','STAND3','STAND6','FIRM','CALM','MJ']}
 ];
 
+/* ══════════════ 마이크로젝션 프로모션 구성 (2026-12-15 새 결제창) — CASE 별 출고 기준표 ══════════════
+   결제창 추가 옵션 '마이크로젝션 프로모션 구성'의 CASE 1~4 를 고르면 아래 제품이 한 묶음으로 나간다.
+   주문 행에는 'CASE 1 [피부] 마이크로젝션' 한 줄만 찍히므로, 명세서 표기와 재고 차감은 이 표를 따른다.
+   수량 단위 = 재고 단위(스킨부스터는 박스, 500ml 는 병, 마이크로젝션·에어건은 개).
+   ⚠ 옛 결제창 '교육 과정 선택'의 CASE(…-심화 · 스킨부스터-기초 · [추가결제])는 구성이 달라 여기 해당하지 않는다.
+   구성을 바꿀 때는 이 표만 고치면 발송 명세서와 재고 관리에 함께 반영된다. */
+const PROMO_CASES = [
+  {no:1, re:/^CASE1\[피부\]마이크로젝션$/, title:'CASE 1 [피부] 마이크로젝션', edu:'피부 교육',
+   items:{LIQMASK:2, EXO_BLUE:2, PDRN:2, TOCO_LIQ:2, CALCI:1, GEL500:18, MJ:10, AIR:1}},
+  {no:2, re:/^CASE2\[두피\]마이크로젝션$/, title:'CASE 2 [두피] 마이크로젝션', edu:'두피 교육',
+   items:{TOCO_LIQ:1, CALCI:1, EXO_BLACK:2, SCALP_S:18, SCALP_B:18, MJ:20, AIR:1}},
+  {no:3, re:/^CASE3\[피부\]\+\[두피\]마이크로젝션$/, title:'CASE 3 [피부]+[두피] 마이크로젝션', edu:'피부·두피 교육',
+   items:{LIQMASK:2, EXO_BLUE:2, PDRN:2, TOCO_LIQ:2, CALCI:1, EXO_BLACK:1, GEL500:18, SCALP_S:18, SCALP_B:1, MJ:10, AIR:1}},
+  {no:4, re:/^CASE4\[문의후선택\]$/, title:'CASE 4 [문의 후 선택]', edu:'두피 교육',
+   items:{EXO_BLACK:1, SCALP_S:18, SCALP_B:1}}
+];
+const PROMO_BOX = new Set(['EXO_BLUE','PDRN','TOCO_LIQ','CALCI','LIQMASK','EXO_BLACK']);
+/* 주문 행(옵션정보, 상품명) → 프로모션 CASE {no, title, edu, items:{SKU:수량}, text:'리퀴드마스크 2박스 · …'} 또는 null */
+function promoCase(opt, nm){
+  const o = String(opt||''), p = String(nm||'');
+  if(/교육\s*과정\s*선택/.test(o)) return null;                                   // 옛 결제창
+  const m = o.match(/마이크로젝션\s*프로모션\s*구성\s*[:：]\s*([^/]+)/);
+  const v = (m ? m[1] : p).replace(/\s/g,'');
+  const c = PROMO_CASES.find(x=>x.re.test(v));
+  if(!c) return null;
+  const text = Object.keys(c.items).map(k=>skuLabel(k)+' '+c.items[k]+(PROMO_BOX.has(k)?'박스':'개')).join(' · ') + ' · ' + c.edu + ' 포함';
+  return {no:c.no, title:c.title, edu:c.edu, items:c.items, text};
+}
+
 /* 제품 그룹 (지도 앱의 제품 분류 표에서 사용) — skin=피부 / scalp=두피 / common=공통 / device=디바이스 / etc=세트·기타 */
 const GROUP_OF = {
   EXO_BLUE:'skin', PDRN:'skin', LIQMASK:'skin', GEL500:'skin', GEL150:'skin', FIRM:'skin', CALM:'skin',

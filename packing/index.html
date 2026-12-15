@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>닥터배 발송 명세서 — 택배 포장 프로그램</title>
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="../shared/product_rules.js?v=20261214"></script>
+<script src="../shared/product_rules.js?v=20261215"></script>
 <style>
   :root{
     --brand:#8E1F2F;          /* 닥터배 딥 버건디 */
@@ -1147,6 +1147,7 @@ function accumShopRow(map, mapKey, r){
     sub  = (optTxt && optTxt !== prodTxt) ? optTxt : '';
   }
   const qty  = Number(r[COLS.qty]) || 1;
+  { const pc = promoCase(r[COLS.opt], r[COLS.prod]); if(pc){ main = pc.title; sub = '구성: ' + pc.text; } }   // 마이크로젝션 프로모션 CASE: 실제로 담을 제품을 아랫줄에
   { const rc = mjRuleCount(r[COLS.opt], r[COLS.prod], qty); s.rule = s.rule || {mj:0, sb:0}; s.rule.mj += rc.mj; s.rule.sb += rc.sb; }
   const ik = main+'|'+sub;
   if(!s.items.has(ik)) s.items.set(ik,{main, sub:(sub!==main?sub:''), qty:0, amt:0, sku:skusOf(r)[0]});
