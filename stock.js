@@ -9,6 +9,7 @@
    · 저장 = Firestore private/inventory 문서 하나 (본사 계정만 읽기·쓰기, 읽기 1회)
        base  {SKU:{n, date:'YYYY-MM-DD', ts, at}}      실사 재고와 실사 시각
        low   {SKU:n}                                    안전재고(이 수량 이하면 '부족')
+       price {SKU:{n, k:'list'|'shop'|'sup'}}           재고 금액 계산용 단가와 그 기준(정가·샵판매가·공급가)
        moves [{id,type:'in'|'adj'|'count',sku,n,date,ts,note}]   입고·조정·실사 이력
    · 제품 분류는 shared/product_rules.js 를 따로 읽어 쓴다 (index.html 안의 옛 사본과 섞이지 않게 격리)
    ============================================================================ */
@@ -39,12 +40,17 @@ const NAMEKEY = [[/블랙/,'EXO_BLACK'],[/마스크/,'LIQMASK'],[/겔.*150|150.*
   [/부스터\s*500|스칼프\s*부스터/,'SCALP_B'],[/마이크로\s*젝션/,'MJ'],[/에어\s*(건|스프레이)/,'AIR'],[/어댑터|아답터/,'ADAPTER'],
   [/거치대.*6/,'STAND6'],[/거치대/,'STAND3'],[/커런트/,'DERMA'],[/퍼밍/,'FIRM'],[/카밍|크레이/,'CALM'],
   [/피디로엔/,'PDRN'],[/토코/,'TOCO_LIQ'],[/칼리/,'CALCI'],[/엑소토카인/,'EXO_BLUE']];
+/* 재고 금액 단가 — 온라인에 공개된 정가만 기본값으로 둔다. 이 저장소는 공개이므로 샵판매가·공급가는 여기 적지 말고
+   화면의 「단가 입력」으로 넣는다(Firestore private/inventory.price). 화면에서 넣은 값이 기본값보다 우선한다 */
+const LIST_PRICE = {EXO_BLUE:960000, PDRN:960000, TOCO_LIQ:960000, CALCI:960000, LIQMASK:1160000, EXO_BLACK:1160000, GEL150:72500};
+const PKIND = {list:'정가', shop:'샵판매가', sup:'공급가'};
+const priceOf = sku => INV.price[sku] || (LIST_PRICE[sku] ? {n:LIST_PRICE[sku], k:'list'} : null);
 const IGNORE = new Set(['BASE','BANNER','SEMINAR']);   // 재고와 무관 (택배비·홍보물·세미나 결제)
 
 let R = null;                 // product_rules.js 에서 꺼낸 함수·표
-let INV = {base:{}, low:{}, moves:[]};
+let INV = {base:{}, low:{}, price:{}, moves:[]};
 let loaded = false, loading = null;
-let EDIT = false, OPEN = null, CALC = null, PASTE = false, FILL = null;
+let EDIT = false, PEDIT = false, OPEN = null, CALC = null, PASTE = false, FILL = null;
 let ROWCACHE = null, ROWSRC = null;
 
 const $ = id => document.getElementById(id);
@@ -264,9 +270,17 @@ const CSS = `
 .stk-tag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:7px;padding:1px 6px;color:#fff;margin-right:4px}
 .stk-tag.ord{background:#2F6BE0}.stk-tag.svc{background:#12B886}.stk-tag.pend{background:#B7791F}.stk-tag.in{background:#2E8B57}.stk-tag.adj{background:#6B7280}.stk-tag.count{background:#1F3F7A}.stk-tag.gs{background:#D2691E}
 .stk-x{font-family:inherit;border:0;background:none;color:#B4BAC3;cursor:pointer;font-size:13px;padding:0 4px}.stk-x:hover{color:#E03131}
+.stk-vh{display:flex;align-items:center;justify-content:space-between;gap:10px}.stk-vh span{display:flex;gap:8px}
+.stk-vt{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:14px;background:var(--neu-card-in,#E4E7EB);box-shadow:var(--neu-in-sm);border-radius:16px;padding:14px 18px;margin-bottom:12px}
+.stk-vt small{display:block;font-size:11.5px;font-weight:700;color:#5A626E;margin-bottom:4px}
+.stk-vt b{display:block;font-size:16px;font-weight:900;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stk-vt .t b{font-size:25px;color:var(--neu-blue,#2F80ED)}.stk-vt .t span{font-size:12px;color:#5A626E;font-variant-numeric:tabular-nums}
+.stk-vw{margin:0 0 8px;font-size:12.5px;font-weight:700;color:#B4540A;line-height:1.5}.stk-vw.dim{font-weight:500;color:#7A828E}
+.stk-t.stk-v{min-width:620px}.stk-v tfoot td{font-weight:900;border-bottom:0;padding-top:12px}.stk-in.num.pr{width:108px}
+.stk-pk{font-size:11px;font-weight:800;border-radius:8px;padding:3px 8px;color:#1F4E96;background:#DCE9FB}.stk-pk.shop{color:#1E6B41;background:#D8F0E2}.stk-pk.sup{color:#8A4508;background:#FBE6D3}
 .stk-empty{font-size:12.5px;color:#9AA1AB;padding:8px 2px}
 .stk-more{font-size:11.5px;color:#9AA1AB;padding:6px 2px}
-@media(max-width:760px){.stk-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stk-wrap{padding:16px 12px 60px}.stk-acts{margin-left:0}.stk-card b{font-size:21px}}
+@media(max-width:760px){.stk-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stk-wrap{padding:16px 12px 60px}.stk-acts{margin-left:0}.stk-vt{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px 14px}.stk-vt .t{grid-column:1/-1}.stk-vt b{font-size:13px}.stk-vt .t b{font-size:22px}.stk-card b{font-size:21px}}
 `;
 
 function mount(){
@@ -323,6 +337,7 @@ function render(){
   const pg = $('page-stock'); if(!pg) return;
   if(!R || !loaded){ pg.innerHTML = '<div class="stk-wrap"><div class="stk-empty">재고 데이터를 불러오는 중…</div></div>'; return; }
   const keep = FILL || (EDIT ? collectEdit() : null); FILL = null;
+  const pkeep = PEDIT ? collectPrice() : null;
   const c = calc(), rowsN = (window.__rows||[]).length;
   let h = `<div class="stk-wrap">
   <div class="stk-head">
@@ -416,9 +431,71 @@ function render(){
     h += `<table class="stk-lg">`+[...grp.values()].sort((a,b)=>b.q-a.q).map(g=>
       `<tr><td><span class="stk-tag gs">${E(g.why)}</span>${E(g.text)}</td><td class="d">${g.last?'최근 '+E(g.last):''}${g.pend?' · 미발송 '+g.pend+'건':''}</td><td class="n">${g.n}건 · 수량 ${fmt(g.q)}</td></tr>`).join('')+`</table>`;
   } else h += '<div class="stk-empty">없습니다.</div>';
-  h += `</div></div>`;
+  h += `</div>` + valuePanel(c, pkeep) + `</div>`;
   pg.innerHTML = h;
   if(EDIT) Object.keys(PACK).forEach(showTotal);
+}
+
+/* ---------- 재고 금액 (현재고 × 단가) ---------- */
+const won = n => Math.round(n).toLocaleString('ko-KR')+'원';
+const eok = n => { if(n<10000) return won(n); const m = Math.round(n/10000), a = Math.floor(m/10000), b = m%10000; return (a ? a.toLocaleString('ko-KR')+'억 ' : '') + (b||!a ? b.toLocaleString('ko-KR')+'만' : '') + '원'; };
+function valueOf(c){
+  const rows = [], by = {list:0, shop:0, sup:0}; let total = 0;
+  for(const g of R.groups) for(const sku of g.skus){
+    const s = c.S[sku], p = priceOf(sku), q = s.cur==null ? null : Math.max(0, s.cur);
+    const v = (q==null || !p) ? null : q*p.n;
+    if(v!=null){ total += v; by[p.k] += v; }
+    rows.push({sku, g:g.title, q, p, v});
+  }
+  return {rows, by, total, noPrice: rows.filter(r=>r.q>0 && !r.p), noStock: rows.filter(r=>r.q==null)};
+}
+function valuePanel(c, keep){
+  const V = valueOf(c), names = a => a.map(r=>E(R.label(r.sku))).join(', ');
+  let h = `<div class="stk-panel" id="stk-value"><div class="stk-vh"><h3>재고 금액 (정가 기준)</h3>
+    ${PEDIT ? '<span><button class="stk-btn sm" data-a="pcancel">취소</button><button class="stk-btn sm k" data-a="psave">저장</button></span>'
+            : '<span><button class="stk-btn sm" data-a="pedit">✎ 단가 입력</button></span>'}</div>
+  <p class="hint">지금 창고에 있는 현재고를 모두 정가에 팔았을 때의 금액입니다 (현재고 × 단가). 정가가 없는 전문가용 제품은 샵판매가나 공급가로 넣고 기준을 표시합니다.</p>
+  <div class="stk-vt"><div class="t"><small>재고 금액 합계</small><b>${eok(V.total)}</b><span>${won(V.total)}</span></div>
+    ${Object.keys(PKIND).map(k=>`<div><small>${PKIND[k]} 적용분</small><b>${eok(V.by[k])}</b></div>`).join('')}</div>`;
+  if(V.noPrice.length) h += `<p class="stk-vw">단가가 없어 합계에서 빠진 제품: ${names(V.noPrice)}</p>`;
+  if(V.noStock.length) h += `<p class="stk-vw dim">재고 미입력으로 빠진 제품: ${names(V.noStock)}</p>`;
+  h += `<div class="stk-scroll"><table class="stk-t stk-v"><thead><tr><th>제품</th><th>현재고</th><th>단가</th><th>단가 기준</th><th>재고 금액</th><th>비중</th></tr></thead><tbody>`;
+  let last = '';
+  for(const r of V.rows){
+    if(r.g!==last){ last = r.g; h += `<tr class="g"><td colspan="6">${E(r.g)}</td></tr>`; }
+    const kv = keep && keep[r.sku] || {n: r.p ? r.p.n : '', k: r.p ? r.p.k : 'list'};
+    const pct = r.v!=null && V.total ? r.v/V.total*100 : null;
+    h += `<tr><td><span class="stk-nm"><i style="--c:${E(R.SKU_COLOR[r.sku]||'#999')}"></i>${E(R.label(r.sku))}</span></td>
+      <td class="${r.q==null?'dim':''}">${r.q==null?'미입력':fmt(r.q)+unitOf(r.sku)}</td>
+      <td class="${r.p||PEDIT?'':'dim'}">${PEDIT ? `<input class="stk-in num pr" inputmode="numeric" data-pr="${r.sku}" aria-label="${E(R.label(r.sku))} 단가" placeholder="원 / ${unitOf(r.sku)}" value="${E(kv.n)}">` : r.p ? won(r.p.n) : '미입력'}</td>
+      <td>${PEDIT ? `<select class="stk-in" data-pk="${r.sku}" aria-label="${E(R.label(r.sku))} 단가 기준">${Object.keys(PKIND).map(k=>`<option value="${k}"${kv.k===k?' selected':''}>${PKIND[k]}</option>`).join('')}</select>` : r.p ? `<span class="stk-pk ${r.p.k}">${PKIND[r.p.k]}</span>` : '–'}</td>
+      <td class="${r.v==null?'dim':'cur'}">${r.v==null?'–':won(r.v)}</td>
+      <td class="${pct==null?'dim':''}">${pct==null?'–':pct.toFixed(1)+'%'}</td></tr>`;
+  }
+  return h + `</tbody><tfoot><tr><td colspan="4">합계</td><td class="cur">${won(V.total)}</td><td>${V.total?'100%':'–'}</td></tr></tfoot></table></div></div>`;
+}
+function collectPrice(){
+  const v = {};
+  document.querySelectorAll('#page-stock [data-pr]').forEach(i=>{ v[i.dataset.pr] = {n:i.value, k:'list'}; });
+  document.querySelectorAll('#page-stock [data-pk]').forEach(i=>{ if(v[i.dataset.pk]) v[i.dataset.pk].k = i.value; });
+  return Object.keys(v).length ? v : null;
+}
+async function savePrice(){
+  const v = collectPrice() || {}, price = {}, FV = firebase.firestore.FieldValue;
+  for(const sku of R.skus){
+    if(!v[sku]) continue;
+    const n = num(v[sku].n), k = v[sku].k, was = INV.price[sku], cur = priceOf(sku);
+    if(n!==null && (isNaN(n) || n<0)){ say(R.label(sku)+' 단가를 확인해 주세요'); return; }
+    if(n===null){ if(was) price[sku] = FV.delete(); continue; }
+    if(!cur || cur.n!==n || cur.k!==k) price[sku] = {n, k};
+  }
+  const ks = Object.keys(price);
+  if(!ks.length){ PEDIT = false; render(); return; }
+  try{
+    await db().set({price, updatedAt: ymdOf(new Date())}, {merge:true});
+    ks.forEach(k=>{ if(typeof price[k].n==='number') INV.price[k] = price[k]; else delete INV.price[k]; });
+    PEDIT = false; render(); say('✓ 단가 '+ks.length+'품목을 저장했습니다');
+  }catch(e){ console.error(e); say('저장 실패: '+(e.message||e)); }
 }
 
 function detail(s){
@@ -506,10 +583,11 @@ async function delMove(id){
 
 function downloadCsv(){
   const c = CALC || calc(), q = v => '"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const rows = [['구분','제품','단위','실사 재고','실사 시각','입고·조정','주문 출고','서비스 출고','현재고','카톤 환산','카톤당 입수량','미발송 접수','가용 재고','안전재고','최근 30일 출고','상태']];
-  for(const g of R.groups) for(const sku of g.skus){ const s = c.S[sku];
+  const rows = [['구분','제품','단위','실사 재고','실사 시각','입고·조정','주문 출고','서비스 출고','현재고','카톤 환산','카톤당 입수량','미발송 접수','가용 재고','안전재고','최근 30일 출고','상태','단가(원)','단가 기준','재고 금액(원)']];
+  for(const g of R.groups) for(const sku of g.skus){ const s = c.S[sku], p = priceOf(sku);
     rows.push([g.title, R.SKU_NAME[sku]||sku, unitOf(sku), s.base?s.base.n:'', s.base?s.base.at||s.base.date:'', s.base?s.inn:'', s.base?s.ord:'', s.base?s.svc:'',
-      s.cur==null?'':Math.round(s.cur*10)/10, s.cur==null?'':cartons(sku, s.cur), PACK[sku]||'', s.pend, s.avail==null?'':Math.round(s.avail*10)/10, s.low==null?'':s.low, Math.round(s.out30*10)/10, {ok:'정상',low:'부족',out:'품절',none:'미입력'}[s.st]]); }
+      s.cur==null?'':Math.round(s.cur*10)/10, s.cur==null?'':cartons(sku, s.cur), PACK[sku]||'', s.pend, s.avail==null?'':Math.round(s.avail*10)/10, s.low==null?'':s.low, Math.round(s.out30*10)/10, {ok:'정상',low:'부족',out:'품절',none:'미입력'}[s.st],
+      p?p.n:'', p?PKIND[p.k]:'', p&&s.cur!=null?Math.round(Math.max(0,s.cur)*p.n):'']); }
   const blob = new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '닥터배_재고현황_'+ymdOf(new Date())+'.csv';
   document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
@@ -527,6 +605,9 @@ function onClick(e){
     else if(k==='move') addMove();
     else if(k==='del') delMove(a.dataset.id);
     else if(k==='csv') downloadCsv();
+    else if(k==='pedit'){ PEDIT = true; render(); }
+    else if(k==='pcancel'){ PEDIT = false; render(); }
+    else if(k==='psave') savePrice();
     return;
   }
   if(EDIT || e.target.closest('input,select,button,.stk-det')) return;
@@ -543,7 +624,7 @@ async function open(){
     await loadRules();
     const d = await db().get();
     const x = d.exists ? d.data() : {};
-    INV = {base: x.base||{}, low: x.low||{}, moves: x.moves||[]};
+    INV = {base: x.base||{}, low: x.low||{}, price: x.price||{}, moves: x.moves||[]};
     loaded = true;
   })();
   try{ await loading; render(); }
