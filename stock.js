@@ -44,20 +44,23 @@ const NAMEKEY = [[/블랙/,'EXO_BLACK'],[/마스크/,'LIQMASK'],[/겔.*150|150.*
   [/거치대.*6/,'STAND6'],[/거치대/,'STAND3'],[/커런트/,'DERMA'],[/퍼밍/,'FIRM'],[/카밍|크레이/,'CALM'],
   [/피디로엔/,'PDRN'],[/토코/,'TOCO_LIQ'],[/칼리/,'CALCI'],[/엑소토카인/,'EXO_BLUE']];
 /* 재고 금액 단가 = 발송 데이터의 실제 결제 단가. 할인 행사를 뺀 정상 납품 주문 가운데 4개(3+1) 이상 묶음에서 가장 많이 결제된 값.
+   스킨부스터는 교차선택이라 한 주문에 담긴 박스를 모두 더해 4박스 이상이면 묶음으로 본다(각 1박스씩 6종 = 묶음 할인).
+   판매가가 바뀔 수 있으므로 최근 120일 묶음 주문을 먼저 보고, 없으면 1년으로 넓힌다.
    묶음 주문이 없는 제품(디바이스 등)은 정상 주문 전체에서 고른다. 화면에서 직접 넣은 값(private/inventory.price)이 있으면 그것을 쓴다.
    이 저장소는 공개이므로 납품 단가를 코드에 숫자로 적지 않는다 */
 const EVENT = /이벤트|추석|프로모션|특가|오픈|출시|세미나|테스트|데모|로하나|(4[5-9]|[5-9]\d)\s*%/;
 let AUTOP = {};
 const priceOf = sku => INV.price[sku] ? {n:INV.price[sku].n, k:'man'} : (AUTOP[sku] || null);
-function autoPrices(L, from){
-  const by = {};
+function autoPrices(L, from, recent){
+  const by = {}, SB = c => BOX.has(c) && c!=='MJ', ord = {};
+  for(const l of L) if(l.no && !l.u.svc && l.amt>0) l.u.items.forEach(it=>{ if(SB(it.sku)) ord[l.no] = (ord[l.no]||0)+it.n; });
   for(const l of L){
     if(!(l.amt>0) || l.u.svc || l.u.manual || l.u.items.length!==1 || (l.dt && l.dt.ymd<from) || EVENT.test(l.text+' '+l.opt)) continue;
-    const it = l.u.items[0]; (by[it.sku] = by[it.sku]||[]).push({p:Math.round(l.amt/it.n), n:it.n});
+    const it = l.u.items[0]; (by[it.sku] = by[it.sku]||[]).push({p:Math.round(l.amt/it.n), n:Math.max(it.n, SB(it.sku) ? ord[l.no]||0 : 0), d:l.dt ? l.dt.ymd : '9999'});
   }
   const out = {};
   for(const sku in by){
-    const big = by[sku].filter(x=>x.n>=4), a = big.length ? big : by[sku], cnt = {};
+    const yr = by[sku].filter(x=>x.n>=4), rc = yr.filter(x=>x.d>=recent), big = rc.length ? rc : yr, a = big.length ? big : by[sku], cnt = {};
     a.forEach(x=>{ cnt[x.p] = (cnt[x.p]||0)+1; });
     const ps = Object.keys(cnt).map(Number), near = p => ps.filter(q=>Math.abs(q-p)<=p*0.01).reduce((t,q)=>t+cnt[q],0);   // 쿠폰 몇백 원 차이는 같은 가격으로 본다
     ps.sort((x,y)=> near(y)-near(x) || cnt[y]-cnt[x] || y-x);
@@ -192,7 +195,7 @@ function lines(){
   for(const r of rows){
     const u = unitsOf(r['옵션정보'], r['상품명'], r['수량']);
     if(!u.items.length && !u.manual) continue;
-    out.push({dt: shipDate(r['발송일']), u,
+    out.push({dt: shipDate(r['발송일']), u, no: String(r['주문번호']||''),
       shop: String(r['대표샵명']||r['수취인명']||'').trim(),
       text: String(r['상품명']||'').trim(), opt: String(r['옵션정보']||'').trim(), qty: Number(r['수량'])||1,
       amt: Number(String(r['최종 상품별 총 주문금액']==null?'':r['최종 상품별 총 주문금액']).replace(/,/g,''))||0});
@@ -205,7 +208,7 @@ const moveAfter = (m, b) => !!b && (m.date > b.date || (m.date===b.date && (m.ts
 
 function calc(){
   const L = lines(), today = new Date(), d30 = ymdOf(new Date(today.getTime()-30*86400000));
-  AUTOP = autoPrices(L, ymdOf(new Date(today.getTime()-365*86400000)));
+  AUTOP = autoPrices(L, ymdOf(new Date(today.getTime()-365*86400000)), ymdOf(new Date(today.getTime()-120*86400000)));
   const S = {};
   R.skus.forEach(c=>{ S[c] = {sku:c, base:INV.base[c]||null, low:INV.low[c], inn:0, ord:0, svc:0, pend:0, out30:0, log:[]}; });
   const manual = [];
@@ -483,7 +486,7 @@ function valuePanel(c, keep){
   let h = `<div class="stk-panel" id="stk-value"><div class="stk-vh"><h3>재고 금액 (실판매가 기준)</h3>
     ${PEDIT ? '<span><em>빈칸이면 주문 데이터 단가를 씁니다</em><button class="stk-btn sm" data-a="pcancel">취소</button><button class="stk-btn sm k" data-a="psave">저장</button></span>'
             : '<span><button class="stk-btn sm" data-a="pedit">✎ 단가 입력</button></span>'}</div>
-  <p class="hint">현재고를 평소 납품가로 모두 팔았을 때의 금액입니다. 단가는 최근 1년 발송 명세서에서 할인 행사를 뺀 4개(3+1) 이상 묶음 주문 중 가장 많이 결제된 가격이며, 묶음 주문이 없는 제품은 낱개 결제 가격입니다.</p>
+  <p class="hint">현재고를 평소 납품가로 모두 팔았을 때의 금액입니다. 단가는 발송 명세서에서 할인 행사를 뺀 4개(3+1) 이상 묶음 주문 중 가장 많이 결제된 가격입니다. 최근 4개월 주문을 먼저 보고, 없으면 1년 안에서 찾습니다. 묶음 주문이 없는 제품은 낱개 결제 가격입니다.</p>
   <div class="stk-vt"><div class="t"><small>재고 금액 합계</small><b>${eok(V.total)}</b><span>${won(V.total)}</span></div>
     ${V.by.map(x=>`<div><small>${E(x.t)}</small><b>${eok(x.v)}</b></div>`).join('')}</div>`;
   if(V.noPrice.length) h += `<p class="stk-vw">단가가 없어 합계에서 빠진 제품: ${names(V.noPrice)}</p>`;
