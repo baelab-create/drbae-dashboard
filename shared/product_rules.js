@@ -202,6 +202,18 @@ function promoCase(opt, nm){
   return {no:c.no, title:c.title, edu:c.edu, items:c.items, text};
 }
 
+/* ══════════════ 개인 구매 — 상품명 '[소비자용]' (2026-12-20 첫 주문) ══════════════
+   샵 납품이 아니라 일반 소비자가 산 주문. 발송 명세서는 '개인용 발송' 양식으로 따로 나간다.
+   한 주문에 여러 병이 묶인 상품('…500ml, 3개')은 주문 수량이 1 이어도 pack(묶음 수)만큼 담아야 한다. */
+const isConsumerOrder = nm => /\[\s*소비자\s*용\s*\]/.test(String(nm||''));
+function consumerItem(opt, nm){
+  const t = String(nm||'').replace(/\[\s*소비자\s*용\s*\]\s*/,'').trim();
+  const o = String(opt||'').match(/(\d+)\s*개/), all = t.match(/\d+\s*개/g) || [];
+  // 옵션에 적힌 개수 우선. 상품명은 개수가 하나만 적혔을 때만 믿는다 ('1개, 2개, 3개' 처럼 나열된 제목은 제외)
+  const pack = Math.max(1, Number(o ? o[1] : all.length===1 ? parseInt(all[0],10) : 1) || 1);
+  return {title: t.replace(/(?:\s*,\s*\d+\s*개)+\s*$/,'').trim() || t, pack};
+}
+
 /* 제품 그룹 (지도 앱의 제품 분류 표에서 사용) — skin=피부 / scalp=두피 / common=공통 / device=디바이스 / etc=세트·기타 */
 const GROUP_OF = {
   EXO_BLUE:'skin', PDRN:'skin', LIQMASK:'skin', GEL500:'skin', GEL150:'skin', FIRM:'skin', CALM:'skin',

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>닥터배 발송 명세서 — 택배 포장 프로그램</title>
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="../shared/product_rules.js?v=20261215"></script>
+<script src="../shared/product_rules.js?v=20261220"></script>
 <style>
   :root{
     --brand:#8E1F2F;          /* 닥터배 딥 버건디 */
@@ -382,6 +382,74 @@
   .sheet.fit3 .memoBox{font-size:10px;}
 
   .sh-foot{margin-top:auto; padding-top:5mm;}
+  /* ── 개인용 발송 명세서 ([소비자용] 상품, 2026-12-20) — 샴푸 상세페이지 톤(짙은 갈색·아이보리) ──
+     이미지·글꼴은 packing/consumer/ (상세페이지에서 추출). 글꼴은 일부 글자만 든 축약본이라 고정 문구에만 쓴다. */
+  @font-face{font-family:CSBook; src:url(consumer/book.woff2) format('woff2'); font-weight:200 900;}
+  @font-face{font-family:CSLatin; src:url(consumer/latin.woff2) format('woff2'); font-weight:300 700;}
+  .sheet.cs{--brand:#8B603C; --cs-dark:#25170F; --cs-ivory:#F5EDE2; --cs-line:#D2C4B5; color:#282019;}
+  .sheet.cs *{-webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .sheet.cs .sh-band{border-bottom:1px solid var(--cs-dark); padding-bottom:3.5mm;}
+  .sheet.cs .sh-band .doc .t{background:var(--cs-dark); color:#F8EDDB; border-radius:0;}
+  .csTag{
+    display:inline-block; vertical-align:top; margin-left:2mm; font-size:15px; font-weight:800; letter-spacing:.02em;
+    color:var(--brand); background:#fff; border:1.5px solid var(--brand); padding:calc(1.2mm - 1.5px) 3mm;
+  }
+  /* 반으로 접어 넣는다 — 접히는 선(위에서 148.5mm) 위아래 10mm 씩은 비워 둔다.
+     위쪽 절반 = 받는 분·제품·금액 / 아래쪽 절반 = 12개월 내역·메모·안내. 위 여백 14mm + 124.5mm + 20mm = 158.5mm 에서 아래쪽 시작 */
+  .csTop{height:124.5mm; flex:0 0 auto;}
+  .csBottom{margin-top:20mm; flex:1 1 auto; display:flex; flex-direction:column;}
+  .sheet.cs.over .csTop{height:auto;}              /* 품목이 아주 많아 위쪽 절반을 넘길 때 — 겹쳐 찍히지 않게 이어서 배치 */
+  .sheet.cs.over .csBottom{margin-top:6mm;}
+  .csOver{font:600 10.5px/1.2 CSLatin,"Times New Roman",serif; letter-spacing:.22em; color:var(--brand);}
+  .csHero{position:relative; margin-top:5mm; height:54mm; background:var(--cs-ivory); overflow:hidden; display:flex; align-items:center;}
+  .csHero img{position:absolute; right:0; top:0; height:100%; width:auto;}
+  .csHero .tx{position:relative; width:116mm; padding-left:8mm;}
+  .csHero.noimg .tx{width:auto; padding-right:8mm;}
+  .csHero .nm{font-size:30px; font-weight:800; letter-spacing:-.04em; line-height:1.2; margin:2mm 0 3.5mm; color:var(--cs-dark);}
+  .csHero .nm small{font-size:17px; font-weight:600; color:#6B5645; margin-left:1.5mm;}
+  .csHero dl{display:grid; grid-template-columns:14mm 1fr; gap:1.3mm 0; margin:0; padding-top:3mm; border-top:1px solid #CDB79F; font-size:12.5px; line-height:1.5;}
+  .csHero dt{color:var(--brand); font-size:11px; font-weight:700; line-height:1.7;}
+  .csHero dd{margin:0; font-weight:700; word-break:keep-all;}
+  .sheet.cs .msgBox{background:#fff; border:1px solid var(--brand); border-radius:0; padding:2mm 4mm; font-size:12.5px;}
+  .sheet.cs .msgBox .mk{display:inline; margin-right:3mm; color:var(--brand);}
+  .sheet.cs .items{margin-top:5mm;}
+  .sheet.cs .items th{background:none; color:var(--brand); border-bottom:1px solid var(--cs-dark); border-radius:0; padding:0 2mm 1.8mm;}
+  .sheet.cs .items td{padding:2.2mm 2mm; border-bottom:1px solid var(--cs-line);}
+  .csItem{display:flex; align-items:center; gap:4mm;}
+  .csItem .bt{display:flex; flex:0 0 auto;}
+  .csItem .bt img{height:17mm; width:auto; display:block;}
+  .sheet.cs .pname{font-size:15.5px; color:var(--cs-dark);}
+  .sheet.cs .psub{font-size:11.5px; color:#786F65;}
+  .sheet.cs .sumRow{border-top:0; margin-top:0; padding-top:2.6mm; padding-right:2mm;}
+  .sheet.cs .sumRow b{color:var(--cs-dark); font-size:17px;}
+  .sheet.cs .hist{margin-top:0; background:#fff; border:0; border-top:1px solid var(--cs-dark); border-radius:0; padding:3mm 0 0;}
+  .sheet.cs .hist svg{width:88% !important; margin:0 auto;}
+  .sheet.cs .memoBox{margin-top:3mm; border:1px solid var(--brand); border-radius:0; background:#fff; padding:2mm 4mm; font-size:11.5px;}
+  .csRitual{margin-top:4mm; display:flex; background:var(--cs-ivory); height:43mm; overflow:hidden; flex:0 0 auto;}
+  .csRitual img{height:43mm; width:43mm; object-fit:cover; flex:0 0 auto;}
+  .csRitual .rt{flex:1; padding:0 6mm; display:flex; flex-direction:column; justify-content:center;}
+  .csRitual h4{margin:1.2mm 0 2mm; font:560 17px/1.3 CSBook,Batang,serif; letter-spacing:-.05em; color:var(--cs-dark);}
+  .csRitual ol{list-style:none; margin:0; padding:0;}
+  .csRitual li{display:flex; gap:2.5mm; font-size:11px; line-height:1.5; color:#4E4238; word-break:keep-all; margin-top:.7mm;}
+  .csRitual li i{font:600 13px/1.25 CSLatin,serif; color:var(--brand); flex:0 0 5mm;}
+  .csThanks{margin-top:4mm; background:var(--cs-dark); color:#D6C2AF; padding:3.6mm 6mm; display:flex; justify-content:space-between; align-items:center; font-size:10.5px; line-height:1.6; flex:0 0 auto;}
+  .csThanks b{display:block; font:520 16px/1.4 CSBook,Batang,serif; letter-spacing:-.05em; color:#FFF3E4;}
+  .csThanks .r{text-align:right;} .csThanks .r strong{color:#EDC492; font-weight:700;}
+  .csExp{margin-top:3mm; border:1px solid var(--brand); padding:2mm 6mm; display:flex; align-items:baseline; gap:4mm; font-size:11px; color:#5C5046; flex:0 0 auto;}
+  .csExp .k{font-weight:800; color:var(--brand);} .csExp b{font-size:15px; font-weight:800; color:var(--cs-dark); letter-spacing:-.02em;} .csExp .at{margin-left:auto;}
+  .sheet.cs .csExp + .csThanks{margin-top:3mm;}
+  .sheet.cs.fitc .csExp{margin-top:2mm; padding:1.1mm 6mm;} .sheet.cs.fitc .csExp b{font-size:13.5px;} .sheet.cs.fitc .csExp + .csThanks{margin-top:2mm; padding:1.8mm 6mm;}
+  .sheet.cs{padding-bottom:8mm;}
+  .sheet.cs .memoBox .mk{display:inline-block; margin:0 3mm 0 0; vertical-align:middle;} .sheet.cs .memoBox .svcline{display:inline-flex; margin:0 3mm 0 0; vertical-align:middle;}
+  .csFoot{margin-top:auto; padding-top:2mm; display:flex; justify-content:space-between; font-size:9px; color:#8B8177;}
+  .sheet.cs.fit1 .csHero{height:43mm; margin-top:4mm;} .sheet.cs.fit1 .csHero .nm{font-size:25px; margin:1mm 0 2mm;} .sheet.cs.fit1 .csHero dl{padding-top:2mm;}
+  .sheet.cs.fit1 .msgBox{margin-top:2.5mm;} .sheet.cs.fit1 .items{margin-top:3.5mm;} .sheet.cs.fit1 .items td{padding:1.2mm 2mm;} .sheet.cs.fit1 .csItem .bt img{height:13mm;}
+  .sheet.cs.fit1 .pname{font-size:14px;} .sheet.cs.fit1 .psub{font-size:10.5px; margin-top:.4mm;}
+  .sheet.cs.fit2 .csHero{height:36mm;} .sheet.cs.fit2 .csHero .nm{font-size:21px;} .sheet.cs.fit2 .csItem .bt img{height:10mm;} .sheet.cs.fit2 .pqty{font-size:16px;} .sheet.cs.fit2 .pname{font-size:12.5px;} .sheet.cs.fit2 .sumRow b{font-size:14px;}
+  .sheet.cs.fitc .hist svg{width:66% !important;}
+  .sheet.cs.fitc .csRitual, .sheet.cs.fitc .csRitual img{height:37mm;} .sheet.cs.fitc .csRitual{margin-top:3mm;} .sheet.cs.fitc .csRitual h4{font-size:14.5px; margin:.6mm 0 1mm;} .sheet.cs.fitc .csRitual li{font-size:10.5px; margin-top:.3mm;}
+  .sheet.cs.fitc .csThanks{margin-top:3mm; padding:2.6mm 6mm;} .sheet.cs.fitc .memoBox{margin-top:2mm;}
+  .shopRow .csDot{flex:0 0 auto; font-size:10px; font-weight:800; color:#fff; background:#8B603C; border-radius:4px; padding:1px 5px;}
   .sh-foot .ord{font-size:10px; color:var(--ink-soft); line-height:1.6;}
   .sh-foot .thanks{
     margin-top:3mm; border-top:1px solid var(--line); padding-top:3mm;
@@ -756,6 +824,10 @@ function buildEntities(){
   RAW.forEach(r=>{
     const a = addrKey(r);
     if(!parent.has('A:'+a)) add('A:'+a);
+    if(isConsumerRow(r)){                    // 개인 구매 — 샵·거래처와 잇지 않고, 같은 전화번호의 개인 구매끼리만 묶는다
+      const cp = normPhone(r[COLS.phone]); if(cp) union('A:'+a, 'P:'+CS_KEY+cp);
+      return;
+    }
     const n = normName(parseShopName(r[COLS.opt])||'');
     if(!isPlaceholderName(n)){
       if(!cntByAddr.has(a)) cntByAddr.set(a, new Map());
@@ -817,6 +889,7 @@ function buildEntities(){
   const ADDR_OWNER = new Map();                      // 주소키 → 그 주소를 가진 거래처ID (마스터가 우선)
   Object.entries(MASTER).forEach(([sid, m])=>{ (m.addrKeys||[]).forEach(a=>{ if(a) ADDR_OWNER.set(a, sid); }); });
   RAW.forEach(r=>{                                   // 엑셀의 거래처ID 컬럼(수집기가 채움)으로도 연결
+    if(isConsumerRow(r)) return;                     // 수집기가 주소·전화로 샵 ID 를 채워도 개인 구매는 잇지 않는다
     const sid = String(r[COLS.sid]||'').trim();      // 단, 그 주소의 주인이 다른 거래처면 무시 (분리한 지점이 옛 ID 로 다시 붙지 않게)
     if(!sid || !MASTER[sid]) return;
     const a = addrKey(r);
@@ -985,7 +1058,14 @@ const normPhone = s => { const d = String(s||'').replace(/\D/g,''); return d.len
 const isPlaceholderName = s => !s || /^(창업준비중|준비중|창업예정|오픈예정|미정|없음|해당없음|개인|x+|\?+)$/.test(s);
 // 행의 그룹 키(주소 기준). 주소가 없는 행은 수취인명만으로는 (마스킹 "김*희"·동명이인)
 // 서로 다른 사람이 충돌하므로 전화/주문자ID/주문번호를 붙여 구분한다.
-function addrKey(r){
+/* 개인 구매(상품명 '[소비자용]') — 샵 납품과 주소·전화가 같아도 별도 명세서·별도 이력으로 나눈다.
+   키 앞에 CS_KEY 를 붙여 구분한다. 메모 키가 '날짜|샵키' 라서 '|' 는 쓰지 않는다 (샵 메모 찾기가 끝부분 일치라 섞인다). */
+const CS_KEY = '개인:';
+const isConsumerRow = r => isConsumerOrder(r[COLS.prod]);
+const memoIsConsumer = k => String(k||'').includes('|'+CS_KEY);
+const memoShopKey = (k, m) => (memoIsConsumer(k) ? CS_KEY : '') + (normAddr(m.addr) || ('recv:'+String(m.recv||'?')));
+function addrKey(r){ return (isConsumerRow(r) ? CS_KEY : '') + baseAddrKey(r); }
+function baseAddrKey(r){
   const a = normAddr(r[COLS.addr]);
   if(a) return a;
   const tag = normPhone(r[COLS.phone]) || String(r[COLS.oid]||'').trim() || String(r[COLS.order]||'');
@@ -1055,9 +1135,9 @@ function buildShops(){
 
 /* ── 추가발송 항목 → 시트용 샵 객체 ── */
 function extraShopObj(k, v, histMap, svcByEnt, startKey, histEnd){
-  const skey = normAddr(v.addr) || ('recv:'+String(v.recv||'?'));
+  const skey = memoShopKey(k, v);
   const ent = ENT.find('A:'+skey);
-  const o = {key:skey, extraKey:k, isExtra:true, include:true,
+  const o = {key:skey, extraKey:k, isExtra:true, include:true, consumer:memoIsConsumer(k),
     name:v.name||v.recv||'(미상)', recv:v.recv||'', addr:v.addr||'',
     // 연락처는 메모에 없으므로 같은 샵(엔티티)의 가장 최근 주문에서 가져온다
     phone: String(((RAW.find(r=>ENT.find('A:'+addrKey(r))===ent && r[COLS.phone])||{})[COLS.phone])||'').trim(),
@@ -1099,9 +1179,9 @@ function buildHistAndSvc(baseKey){
   }
   // 샵 엔티티별 '서비스 제공' 월 집합 (저장된 메모의 제품 목록 기반 → 차트 마커)
   const svcByEnt = new Map();
-  Object.values(MEMOS).forEach(m=>{
+  Object.entries(MEMOS).forEach(([mk,m])=>{
     if(!(m.products&&m.products.length) || !m.date || !m.addr) return;
-    const ent = ENT.find('A:'+(normAddr(m.addr)||'recv:'+String(m.recv||'?')));
+    const ent = ENT.find('A:'+memoShopKey(mk, m));
     if(!svcByEnt.has(ent)) svcByEnt.set(ent, new Set());
     svcByEnt.get(ent).add(String(m.date).slice(0,7));
   });
@@ -1114,8 +1194,9 @@ function accumShopRow(map, mapKey, r){
     msgs:new Set(), orders:new Set(), items:new Map(), include:true, sid:'', phone:''});
   const s = map.get(mapKey);
   if(!s.phone && r[COLS.phone]) s.phone = String(r[COLS.phone]).trim();   // 명세서에 표기할 수취인 연락처
-  if(!s.sid && COLS.sid && r[COLS.sid]) s.sid = String(r[COLS.sid]).trim();
-  const pn = parseShopName(r[COLS.opt]);
+  s.consumer = isConsumerRow(r);           // 개인 구매: 거래처ID·샵 이름을 쓰지 않고 받는 분 이름으로 표시
+  if(!s.consumer && !s.sid && COLS.sid && r[COLS.sid]) s.sid = String(r[COLS.sid]).trim();
+  const pn = s.consumer ? null : parseShopName(r[COLS.opt]);
   if(!s.name && pn) s.name = pn;
   // 교육 구성 주문에서 고른 담당 파트너 (예: "파트너 원장님 선택: 로하나코스킨(강남구청)")
   // — 관리대장 등록이 늦어도 첫 명세서부터 멘토링 안내가 나가도록 쓴다
@@ -1124,7 +1205,7 @@ function accumShopRow(map, mapKey, r){
     if(mp) s.partnerPick = mp[1].trim();
   }
   // 거래처ID 가 없거나(새 주문) 합쳐져 사라진 옛 ID 면 엔티티의 대표 거래처ID로 바꿔 쓴다 (이름·수료 정보가 끊기지 않게)
-  if(!s.sid || !MASTER[s.sid]){ const es = ENT_SID.get(ENT.find('A:'+s.key)); if(es) s.sid = es; }
+  if(!s.consumer && (!s.sid || !MASTER[s.sid])){ const es = ENT_SID.get(ENT.find('A:'+s.key)); if(es) s.sid = es; }
   const mm = s.sid && MASTER[s.sid];
   if(mm && mm.name) s.name = mm.name;      // 표시 이름은 거래처 마스터가 정한 이름 (오타·표기 흔들림 통일)
   if(r[COLS.msg]) s.msgs.add(String(r[COLS.msg]).trim());
@@ -1146,7 +1227,12 @@ function accumShopRow(map, mapKey, r){
     main = prodTxt;
     sub  = (optTxt && optTxt !== prodTxt) ? optTxt : '';
   }
-  const qty  = Number(r[COLS.qty]) || 1;
+  let qty  = Number(r[COLS.qty]) || 1;
+  if(s.consumer){                          // '…500ml, 3개' 구성은 실제로 담을 병 수로 표시 (주문 수량 1 = 3개)
+    const ci = consumerItem(r[COLS.opt], prodTxt);
+    main = ci.title; sub = ci.pack > 1 ? `${ci.pack}개 구성 × ${qty}세트` : optTxt;
+    qty *= ci.pack;
+  }
   { const pc = promoCase(r[COLS.opt], r[COLS.prod]); if(pc){ main = pc.title; sub = '구성: ' + pc.text; } }   // 마이크로젝션 프로모션 CASE: 실제로 담을 제품을 아랫줄에
   { const rc = mjRuleCount(r[COLS.opt], r[COLS.prod], qty); s.rule = s.rule || {mj:0, sb:0}; s.rule.mj += rc.mj; s.rule.sb += rc.sb; }
   const ik = main+'|'+sub;
@@ -1200,7 +1286,7 @@ function runSearch(qRaw){
   });
   // 매칭 엔티티의 추가발송 이력도 시트로 포함
   const extraSheets = Object.entries(MEMOS)
-    .filter(([k,v])=>v.type==='extra' && ents.has(ENT.find('A:'+(normAddr(v.addr)||'recv:'+String(v.recv||'?')))))
+    .filter(([k,v])=>v.type==='extra' && ents.has(ENT.find('A:'+memoShopKey(k, v))))
     .map(([k,v])=>{ const o = extraShopObj(k, v, histMap, svcByEnt, startKey, today); o.sheetDate = v.date; return o; });
 
   shops = [...map.values()].map(s=>({...s, name:s.name||s.recv||'(미상)', items:[...s.items.values()],
@@ -1246,7 +1332,7 @@ function renderShopList(){
     const lv = (rv && rv.lv === 'crit') || ue === '없음' ? 'crit' : ((rv && rv.lv === 'warn') || ue === '확인 전') ? 'warn' : '';
     const rb = lv ? `<span class="ruleDot ${lv}" title="${ue==='없음'?'교육 기록 없음 — MJ 취소 대상 / ':ue==='확인 전'?'교육 확인 전 — MJ 발송 보류 / ':''}${rv?`이번 발송 마이크로젝션 ${rv.mj}박스 · 스킨부스터 ${rv.sb}박스 / 최근 90일(이번 발송 포함) 마이크로젝션 ${rv.mj90}박스 · 스킨부스터 ${rv.sb90}박스`:''}">${lv==='crit'?'⛔':'⚠'}</span>` : '';
     return `<div class="shopRow">${rb}
-      ${dp}${xb}<span class="nm" title="${s.name}">${s.name}</span>
+      ${dp}${xb}${s.consumer?'<span class="csDot">개인</span> ':''}<span class="nm" title="${s.name}">${s.name}</span>
       <span class="qty">${q}개</span>
       <button data-p="${i}">인쇄</button></div>`;
   }).join('');
@@ -1260,7 +1346,7 @@ function renderShopList(){
   else{
     mw.style.display='block'; mt.style.display='block';
     const sel = $('#memoShop');
-    sel.innerHTML = shops.map((s,i)=>`<option value="${i}">${s.isExtra?'➕ ':''}${esc(s.name)}</option>`).join('');
+    sel.innerHTML = shops.map((s,i)=>`<option value="${i}">${s.isExtra?'➕ ':''}${s.consumer?'[개인] ':''}${esc(s.name)}</option>`).join('');
     // 목록이 재정렬돼도 같은 샵이 계속 선택되도록 샵 키로 복원 (인덱스 밀림 방지)
     const idx = memoSelKey ? shops.findIndex(s=>s.key===memoSelKey) : -1;
     sel.value = String(idx >= 0 ? idx : 0);
@@ -1816,11 +1902,93 @@ function historySVG(hist, startKey, endKey, svcMonths){
        + `<div class="lchips">${chips}</div>`;
 }
 
+const sheetDateText = s => { const sdk = s.sheetDate || curDate;
+  return sdk===UNSHIPPED ? '미발송 · 출력일 '+dfmt(dkey(new Date()))+' ('+WD[new Date().getDay()]+')'
+                         : dateColLabel()+' '+dfmt(sdk)+' ('+WD[new Date(sdk).getDay()]+')'; };
+/* 최근 12개월 차트 · 서비스 메모 — 샵용·개인용 명세서 공용 */
+function HIST_BOX(s, endKey, title){
+  const h = s.hist || EMPTY_HIST(); const endK = s.histEnd || endKey; return `
+      <div class="hist">
+        <div class="hist-head">
+          <span class="ht">최근 12개월 · ${title} <small>(${dfmt(s.histStart)} ~ ${dfmt(endK)})</small></span>
+          <span class="hs">주문 ${h.orders.size}건 · 누적 ${won([...h.byDate.values()].reduce((a,b)=>a+b,0))}</span>
+        </div>
+        ${historySVG(h, s.histStart, endK, s.svcMonths)}
+      </div>`;
+}
+function MEMO_BOX(s){
+        if(s.isExtra){   // 추가발송: 제품은 위 품목표에 있으므로 사유 메모만
+          const e = MEMOS[s.extraKey];
+          return (e && e.memo) ? `<div class="memoBox"><span class="mk">추가 발송 사유</span>${esc(e.memo)}</div>` : '';
+        }
+        const mk2 = memoKeyFor(s.key, s.sheetDate); const e = mk2 ? MEMOS[mk2] : null;
+        if(!e || (!(e.products&&e.products.length) && !e.memo)) return '';
+        const pchips = (e.products||[]).map(c=>
+          `<span class="svcp" style="--pc:${SKU_COLOR[c]||'#888'}">${esc(SKU_NAME[c]||c)}</span>`
+        ).join('');
+        return `<div class="memoBox"><span class="mk">서비스 제공</span>`
+          + (pchips?`<div class="svcline">${pchips}</div>`:'')
+          + (e.memo?esc(e.memo):'') + `</div>`;
+}
+/* ── 개인용 발송 명세서 ([소비자용] 상품) ──
+   샵 이름·전문점/MJ 뱃지·멘토링 안내 등 납품샵 내용은 넣지 않는다. 12개월 이력도 개인 구매분만 (샵 납품 내역·금액이 소비자에게 나가지 않게). */
+const CS_LOOK = {      // 제품별 꾸밈 — 여기 없는 소비자용 제품은 이미지·사용법 없이 같은 톤으로만 나간다
+  SCALP_S:{over:'EXOTOKINE SCALP SHAMPOO', hero:'consumer/shampoo_hero.jpg', bottle:'consumer/shampoo_bottle.jpg', foam:'consumer/shampoo_foam.jpg',
+    expiry:'2028년 12월 15일', expiryAt:'제품 갈색병 측면에 검은색으로 표기되어 있습니다.',   // ⚠ 제조 로트가 바뀌면 이 날짜를 고친다 (모든 샴푸 개인용 명세서에 찍힘)
+    title:'하루 한 번, 3~5 mL.', color:'#8B603C',            // 사용법 = 상세페이지 '사용 방법' 문구 그대로
+    steps:['따뜻한 물로 두피와 모발을 충분히 적셔 주세요.','적당량을 손에 덜어 물과 함께 거품을 내세요.',
+           '두피와 모발에 골고루 바르고 손가락 끝의 부드러운 부분으로 가볍게 마사지하세요.','샴푸가 남지 않도록 물로 충분히 헹궈 주세요.']}
+};
+function consumerSheet(s, idx, endKey){
+  const totQty = s.items.reduce((a,b)=>a+b.qty,0), totAmt = s.items.reduce((a,b)=>a+b.amt,0);
+  const msg = [...s.msgs].filter(Boolean).join(' / ');
+  const lk = CS_LOOK[(s.items.find(it=>CS_LOOK[it.sku])||{}).sku];
+  let hist = HIST_BOX(s, endKey, '월별 주문 내역');
+  for(const c in CS_LOOK) hist = hist.split(SKU_COLOR[c]).join(CS_LOOK[c].color);   // 차트 색도 명세서 톤에 맞춘다
+  return `<div class="sheet cs" data-idx="${idx}">
+      <div class="csTop"><div class="csTopIn">
+      <div class="sh-band">
+        <img class="logo-img" src="drbae_logo.png" alt="Dr.BAE — Nature-Inspired Derma Technology">
+        <div class="doc"><div class="t${s.isExtra?' extra':''}">${s.isExtra?'추가 발송':'발송 명세서'}</div><span class="csTag">개인용 발송</span><div class="d">${sheetDateText(s)}</div></div>
+      </div>
+      <div class="csHero${lk?'':' noimg'}">
+        ${lk?`<img src="${lk.hero}" alt="">`:''}
+        <div class="tx">
+          <div class="csOver">${lk?lk.over:'DR. BAE'}</div>
+          <div class="nm">${esc(s.recv||s.name)}<small>고객님</small></div>
+          <dl>${s.phone?`<dt>연락처</dt><dd>${esc(s.phone)}</dd>`:''}<dt>배송지</dt><dd>${esc(s.addr)}</dd></dl>
+        </div>
+      </div>
+      ${msg?`<div class="msgBox"><span class="mk">배송 요청사항</span>${esc(msg)}</div>`:''}
+      <table class="items">
+        <thead><tr><th>제품</th><th class="c">수량</th><th class="r">결제금액</th></tr></thead>
+        <tbody>${s.items.map(it=>{ const l = CS_LOOK[it.sku]; return `<tr>
+          <td><div class="csItem">${l?`<div class="bt">${`<img src="${l.bottle}" alt="">`.repeat(Math.min(it.qty,3))}</div>`:''}
+            <div><div class="pname">${esc(it.main)}</div>${it.sub?`<div class="psub">${esc(it.sub)}</div>`:''}</div></div></td>
+          <td class="c pqty">${it.qty}<small>개</small></td>
+          <td class="r pamt">${it.amt==null?'—':won(it.amt)}</td></tr>`; }).join('')}</tbody>
+      </table>
+      <div class="sumRow"><span>총 수량 <b>${totQty}개</b></span>${s.isExtra?'':`<span>총 결제금액 <b>${won(totAmt)}</b></span>`}</div>
+      </div></div>
+      <div class="csBottom">
+      ${hist}
+      ${MEMO_BOX(s)}
+      ${lk?`<div class="csRitual"><img src="${lk.foam}" alt=""><div class="rt"><div class="csOver">DAILY RITUAL</div><h4>${lk.title}</h4>
+        <ol>${lk.steps.map((x,i)=>`<li><i>0${i+1}</i><span>${x}</span></li>`).join('')}</ol></div></div>`:''}
+      ${lk&&lk.expiry?`<div class="csExp"><span class="k">제품 유통기한</span><b>${lk.expiry}</b><span class="at">${lk.expiryAt}</span></div>`:''}
+      <div class="csThanks"><div><b>닥터배를 선택해 주셔서 감사합니다.</b>받으신 제품과 수량이 맞는지 확인해 주세요.</div>
+        <div class="r">소비자 상담 <strong>010-6507-6824</strong><br>네이버 스마트스토어 문의하기</div></div>
+      <div class="csFoot"><span>${s.isExtra?'추가 발송 · 주문 외 발송건':'주문번호 '+[...s.orders].map(esc).join(' · ')}</span><span>${lk?'제품 이미지는 연출된 이미지입니다. · ':''}주식회사 배랩</span></div>
+      </div>
+    </div>`;
+}
+
 function renderSheets(){
   const list = shops.filter(s=>s.include);
   if(!list.length){ $('#stage').innerHTML='<div id="empty">인쇄할 샵이 없습니다.</div>'; return; }
   const endKey = curDate===UNSHIPPED ? dkey(new Date()) : curDate;  // 이력 차트 종료일 (미발송=오늘)
   $('#stage').innerHTML = list.map((s,idx)=>{
+    if(s.consumer) return consumerSheet(s, idx, endKey);
     const totQty = s.items.reduce((a,b)=>a+b.qty,0);
     const totAmt = s.items.reduce((a,b)=>a+b.amt,0);
     const itemsHtml = s.items.map(it=>{
@@ -1835,9 +2003,7 @@ function renderSheets(){
     return `<div class="sheet${mbOf(s)?' mb':''}" data-idx="${idx}">
       <div class="sh-band">
         <img class="logo-img" src="drbae_logo.png" alt="Dr.BAE — Nature-Inspired Derma Technology">
-        <div class="doc"><div class="t${s.isExtra?' extra':''}">${s.isExtra?'추가 발송':'발송 명세서'}</div><div class="d">${(()=>{ const sdk = s.sheetDate || curDate;
-          return sdk===UNSHIPPED ? '미발송 · 출력일 '+dfmt(dkey(new Date()))+' ('+WD[new Date().getDay()]+')'
-                                 : dateColLabel()+' '+dfmt(sdk)+' ('+WD[new Date(sdk).getDay()]+')'; })()}</div></div>
+        <div class="doc"><div class="t${s.isExtra?' extra':''}">${s.isExtra?'추가 발송':'발송 명세서'}</div><div class="d">${sheetDateText(s)}</div></div>
       </div>
       <div class="sh-shop">
         <div class="label">SHIP TO</div>
@@ -1857,28 +2023,8 @@ function renderSheets(){
         <tbody>${itemsHtml}</tbody>
       </table>
       <div class="sumRow"><span>품목 ${s.items.length}종</span><span>총 수량 <b>${totQty}개</b></span>${s.isExtra?'':`<span>총 주문금액 <b>${won(totAmt)}</b></span>`}</div>
-      ${(()=>{ const h = s.hist || EMPTY_HIST(); const endK = s.histEnd || endKey; return `
-      <div class="hist">
-        <div class="hist-head">
-          <span class="ht">최근 12개월 · 월별 제품군별 주문 현황 <small>(${dfmt(s.histStart)} ~ ${dfmt(endK)})</small></span>
-          <span class="hs">주문 ${h.orders.size}건 · 누적 ${won([...h.byDate.values()].reduce((a,b)=>a+b,0))}</span>
-        </div>
-        ${historySVG(h, s.histStart, endK, s.svcMonths)}
-      </div>`; })()}
-      ${(()=>{
-        if(s.isExtra){   // 추가발송: 제품은 위 품목표에 있으므로 사유 메모만
-          const e = MEMOS[s.extraKey];
-          return (e && e.memo) ? `<div class="memoBox"><span class="mk">추가 발송 사유</span>${esc(e.memo)}</div>` : '';
-        }
-        const mk2 = memoKeyFor(s.key, s.sheetDate); const e = mk2 ? MEMOS[mk2] : null;
-        if(!e || (!(e.products&&e.products.length) && !e.memo)) return '';
-        const pchips = (e.products||[]).map(c=>
-          `<span class="svcp" style="--pc:${SKU_COLOR[c]||'#888'}">${esc(SKU_NAME[c]||c)}</span>`
-        ).join('');
-        return `<div class="memoBox"><span class="mk">서비스 제공</span>`
-          + (pchips?`<div class="svcline">${pchips}</div>`:'')
-          + (e.memo?esc(e.memo):'') + `</div>`;
-      })()}
+      ${HIST_BOX(s, endKey, '월별 제품군별 주문 현황')}
+      ${MEMO_BOX(s)}
       ${MENTOR_BOX(s)}
       <div class="sh-foot">
         <div class="ord">${s.isExtra?'추가 발송 · 주문 외 발송건':'주문번호 '+[...s.orders].map(esc).join(' · ')}</div>
@@ -1896,7 +2042,15 @@ function autofitSheets(){
   const budget = Math.ceil(296 * 96 / 25.4) + 3;   // 296mm를 px로 (여유 3px)
   document.body.classList.add('measuring');         // 인쇄에 안 나오는 본사 전용 블록(점검표·경고)은 빼고 잰다
   try{ document.querySelectorAll('#stage .sheet').forEach(sh=>{
-    sh.classList.remove('fit1','fit2','fitc','fit3');
+    sh.classList.remove('fit1','fit2','fitc','fit3','over');
+    if(sh.classList.contains('cs')){               // 개인용: 위쪽 절반(접히는 선 위)에 들어가는지로 판단
+      const top = sh.querySelector('.csTop'), inn = sh.querySelector('.csTopIn');
+      const overTop = ()=> inn.offsetHeight > top.offsetHeight + 1;
+      for(const c of ['fit1','fit2','over']){ if(!overTop()) break; sh.classList.add(c); }
+      if(sh.scrollHeight > budget) sh.classList.add('fitc');
+      if(sh.scrollHeight > budget) sh.classList.add('fit3');
+      return;
+    }
     const over = ()=> sh.scrollHeight > budget;
     if(!over()) return;
     for(const c of ['fit1','fit2','fitc','fit3']){   // fit3(차트 숨김)은 최후 수단
@@ -2043,8 +2197,8 @@ function downloadAllCsv(){
       g(r,'수취인명'), g(r,'수취인연락처1'), g(r,'상품명'), g(r,'옵션정보'), g(r,'수량'),
       g(r,'통합배송지'), g(r,'배송메세지'), g(r,'주문번호'), g(r,'상품주문번호'), '']);
   });
-  Object.values(MEMOS).forEach(m=>{
-    const ent = ENT.find('A:'+(normAddr(m.addr)||'recv:'+String(m.recv||'?')));
+  Object.entries(MEMOS).forEach(([mk,m])=>{
+    const ent = ENT.find('A:'+memoShopKey(mk, m));
     const merged = rep.get(ent) || m.name || '';
     const gubun = m.type==='extra' ? '추가발송' : '서비스';
     const prods = (m.products&&m.products.length) ? m.products : [null];
