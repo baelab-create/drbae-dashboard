@@ -326,6 +326,41 @@
   /* A4 자동 맞춤 측정 중에는 화면 전용 블록을 빼고 잰다 (인쇄에 없는 것 때문에 과축소되지 않게) */
   body.measuring .mjCheck, body.measuring .mjBadge.warn, body.measuring .mjBadge.hold, body.measuring .mjBadge small{display:none !important;}
   .mjCheck .hd{font-weight:900; color:#7A3E00; margin-bottom:2px;}
+
+  /* ── ❄ 연말 프로모션 (상품명 '[연말 프로모션]' 주문이 있는 명세서) — 블루 리본·실버 오너먼트 (이미지: packing/promo/) ── */
+  .sheet.ye .sh-shop{position:relative; padding-right:27mm;}
+  .sheet.ye .sh-shop > *{position:relative; z-index:1;}
+  .sheet.ye .sh-shop > .yeHang{position:absolute; z-index:0; right:-9mm; top:-7.4mm; height:47mm; width:auto; mix-blend-mode:multiply;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .yeTag{display:inline-block; vertical-align:middle; margin-left:3mm; padding:.7mm 3mm; border-radius:99px; font-size:10.5px; font-weight:800; letter-spacing:.02em;
+    color:#fff; background:#1428A0; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .yeChk{display:table; margin:1mm 0 2mm; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:800; line-height:1.5;}
+  .yeChk.ok{background:#EEF2FF; color:#14239A; border:1.5px dashed #1630B5;}
+  .yeChk.no{background:#FDECEA; color:#9B1C1C; border:1.5px dashed #C0261B;}
+  body.measuring .yeChk{display:none !important;}
+  .yeNotice{margin-top:4mm; border:1.5px solid #1630B5; border-left:5px solid #0B1A7A; border-radius:2.5mm; background:#F3F6FF;
+    padding:3mm 4.5mm; font-size:12px; line-height:1.7; color:#1B2340; font-weight:600; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .yeNotice .mk{display:block; font-size:10.5px; letter-spacing:.15em; font-weight:900; color:#0B1A7A; margin-bottom:.8mm;}
+  .yeNotice b{font-weight:900; color:#0B1A7A;}
+  .yeNotice small{display:block; margin-top:1mm; font-size:10.5px; color:#5C6480; font-weight:600;}
+  .yeCard{margin-top:4mm; position:relative; overflow:hidden; min-height:38mm; border:1.5px solid #1630B5; border-radius:3mm; background:#fff;
+    padding:3mm 27mm 3mm 52mm; display:flex; align-items:center; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .yeCard img{position:absolute; mix-blend-mode:multiply; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .yeCard .bow{left:0; bottom:0; height:36mm;}
+  .yeCard .rib{right:0; top:0; height:27mm;}
+  .yeCard .tx{flex:1; text-align:center; position:relative; z-index:1;}
+  .yeCard .ov{font-size:9.5px; letter-spacing:.34em; font-weight:800; color:#1630B5;}
+  .yeCard .h{font-size:17px; font-weight:900; letter-spacing:-.5px; color:#0B1A7A; margin:1mm 0 1.4mm; line-height:1.35;}
+  .yeCard .p{font-size:11.5px; line-height:1.6; color:#1B2340; font-weight:700;}
+  .yeCard .sg{display:inline-block; margin-top:1.6mm; padding:.6mm 3.5mm; font-size:10.5px; font-weight:800; color:#fff; background:#1428A0; letter-spacing:.06em;}
+  .sheet.fit1 .yeCard{margin-top:3mm;} .sheet.fit1 .yeNotice{margin-top:3mm; padding:2.2mm 4mm;}
+  .sheet.fit2 .sh-shop > .yeHang{height:38mm; right:-7mm;} .sheet.fit2.ye .sh-shop{padding-right:22mm;}
+  .sheet.fit2 .yeCard{min-height:31mm; padding:2mm 22mm 2mm 43mm;} .sheet.fit2 .yeCard .bow{height:29mm;} .sheet.fit2 .yeCard .rib{height:21mm;}
+  .sheet.fit2 .yeCard .h{font-size:14.5px;} .sheet.fit2 .yeCard .p{font-size:10.5px;}
+  .sheet.fit2 .yeNotice{font-size:10.5px; line-height:1.55;}
+  .sheet.fitc .yeCard{min-height:26mm; padding-left:37mm;} .sheet.fitc .yeCard .bow{height:24mm;} .sheet.fitc .yeCard .rib{height:17mm;} .sheet.fitc .yeCard .h{font-size:13.5px; margin:.5mm 0;}
+  .shopRow .yeDot{flex:0 0 auto; font-size:10px; font-weight:800; color:#fff; background:#1428A0; border-radius:4px; padding:1px 5px;}
+  .shopRow .yeDot.no{background:#C0261B;}
   .mjCheck.blocked{background:#FDECEA; border-color:#C0261B;} .mjCheck.blocked .hd{color:#9B1C1C;}
 
   .memoBox .mk{
@@ -536,7 +571,7 @@
     body.printOne .sheet{display:none;}
     body.printOne .sheet.target{display:flex;}
     #cjOverlay{display:none !important;}
-    .mjBadge.warn, .mjBadge.hold, .mjBadge small, .mjCheck{display:none !important;}   /* 교육 기록 없음·확인 전 경고, 출고 점검표, 거래처ID·명부 표기는 본사 화면 전용 (고객이 받는 인쇄물 제외) */
+    .mjBadge.warn, .mjBadge.hold, .mjBadge small, .mjCheck, .yeChk{display:none !important;}   /* 교육 기록 없음·확인 전 경고, 출고 점검표, 거래처ID·명부 표기는 본사 화면 전용 (고객이 받는 인쇄물 제외) */
   }
   @media (max-width:900px){
     #app{flex-direction:column;}
@@ -1194,6 +1229,7 @@ function accumShopRow(map, mapKey, r){
     msgs:new Set(), orders:new Set(), items:new Map(), include:true, sid:'', phone:''});
   const s = map.get(mapKey);
   if(!s.phone && r[COLS.phone]) s.phone = String(r[COLS.phone]).trim();   // 명세서에 표기할 수취인 연락처
+  if(isYeRow(r)) s.yePromo = true;         // 🎄 연말 프로모션 주문이 들어 있는 명세서
   s.consumer = isConsumerRow(r);           // 개인 구매: 거래처ID·샵 이름을 쓰지 않고 받는 분 이름으로 표시
   if(!s.consumer && !s.sid && COLS.sid && r[COLS.sid]) s.sid = String(r[COLS.sid]).trim();
   const pn = s.consumer ? null : parseShopName(r[COLS.opt]);
@@ -1324,6 +1360,7 @@ function createExtraShipment(){
 function renderShopList(){
   // 모든 샵을 항상 전체 인쇄 대상에 포함 (단순화 — 체크박스 없음)
   const box = $('#shopList');
+  yeCount();
   box.innerHTML = shops.map((s,i)=>{
     const q = s.items.reduce((a,b)=>a+b.qty,0);
     const dp = s.sheetDate ? `<span class="qty">${s.sheetDate.slice(5).replace('-','.')}</span> ` : '';
@@ -1332,7 +1369,7 @@ function renderShopList(){
     const lv = (rv && rv.lv === 'crit') || ue === '없음' ? 'crit' : ((rv && rv.lv === 'warn') || ue === '확인 전') ? 'warn' : '';
     const rb = lv ? `<span class="ruleDot ${lv}" title="${ue==='없음'?'교육 기록 없음 — MJ 취소 대상 / ':ue==='확인 전'?'교육 확인 전 — MJ 발송 보류 / ':''}${rv?`이번 발송 마이크로젝션 ${rv.mj}박스 · 스킨부스터 ${rv.sb}박스 / 최근 90일(이번 발송 포함) 마이크로젝션 ${rv.mj90}박스 · 스킨부스터 ${rv.sb90}박스`:''}">${lv==='crit'?'⛔':'⚠'}</span>` : '';
     return `<div class="shopRow">${rb}
-      ${dp}${xb}${s.consumer?'<span class="csDot">개인</span> ':''}<span class="nm" title="${s.name}">${s.name}</span>
+      ${dp}${xb}${s.consumer?'<span class="csDot">개인</span> ':''}${s.yePromo?(ye26(s)?'<span class="yeDot" title="연말 프로모션 · 2026년 주문 '+ye26(s)+'건">❄</span> ':'<span class="yeDot no" title="연말 프로모션 · 2026년 주문 내역 없음">❄ 26년 주문 없음</span> '):''}<span class="nm" title="${s.name}">${s.name}</span>
       <span class="qty">${q}개</span>
       <button data-p="${i}">인쇄</button></div>`;
   }).join('');
@@ -1930,6 +1967,44 @@ function MEMO_BOX(s){
           + (pchips?`<div class="svcline">${pchips}</div>`:'')
           + (e.memo?esc(e.memo):'') + `</div>`;
 }
+/* ══════════════ 🎄 연말 프로모션 ══════════════
+   상품명에 '[연말 프로모션]' 이 있는 주문의 명세서에만 붙는다 (행사가 끝나 그런 주문이 없으면 아무것도 안 나온다).
+   · 연말 감사 카드 + 장식 — 프로모션 주문 명세서 전체
+   · 안내 메시지 — 프로모션 주문을 뺀 2026년 주문이 없는 샵 (행사 대상은 '26년 주문 내역이 있는 샵')
+   · 2026년 주문 확인 줄 — 본사 화면 전용 (인쇄 안 됨)
+   2026년 주문 여부는 병합된 샵(엔티티) 기준, 개인용([소비자용]) 구매는 세지 않는다. */
+const YE = {re:/\[\s*연말\s*프로모션\s*\]/, year:2026};
+const isYeRow = r => YE.re.test(String(r[COLS.prod]||''));
+let YE_CNT = null;
+function yeCount(){
+  const m = new Map();
+  RAW.forEach(r=>{
+    if(isYeRow(r) || isConsumerRow(r)) return;
+    const d = toDate(r[COLS.odate]) || groupDate(r);
+    if(!d || d.getFullYear() !== YE.year) return;
+    const e = ENT.find('A:'+addrKey(r));
+    if(!m.has(e)) m.set(e, new Set());
+    m.get(e).add(String(r[COLS.order]));
+  });
+  YE_CNT = m;
+}
+const ye26 = s => { const o = YE_CNT && YE_CNT.get(ENT.find('A:'+s.key)); return o ? o.size : 0; };
+const YE_CHECK = s => !s.yePromo ? '' : ye26(s)
+  ? `<div class="yeChk ok">❄ 연말 프로모션 · ${YE.year}년 주문 ${ye26(s)}건 확인 (본사 화면 전용)</div>`
+  : `<div class="yeChk no">❄ 연말 프로모션 · ${YE.year}년 주문 내역 없음 — 안내 메시지가 함께 인쇄됩니다 (본사 화면 전용)</div>`;
+const YE_NOTICE = s => (!s.yePromo || ye26(s)) ? '' : `<div class="yeNotice"><span class="mk">연말 프로모션 안내</span>
+  이번 연말 프로모션은 <b>${YE.year}년 한 해 닥터배를 활용해 주신 원장님들께 감사한 마음</b>을 담아 준비한 행사입니다.
+  원장님 샵은 현재 ${YE.year}년 주문 내역이 확인되지 않는 샵으로 조회되고 있습니다.
+  그럼에도 <b>${YE.year+1}년에는 닥터배 제품을 더 많이 사용해 주시기를 바라는 마음</b>으로, 이번 주문은 그대로 발송해 드립니다.
+  <small>※ 다른 상호·주소로 주문하신 내역이 있다면 알려 주세요. 확인하여 반영하겠습니다.</small></div>`;
+const YE_HANG = s => !s.yePromo ? '' : '<img class="yeHang" src="promo/ye_hang.jpg" alt="">';
+const YE_THANKS = s => !s.yePromo ? '' : `<div class="yeCard">
+  <img class="bow" src="promo/ye_bow.jpg" alt=""><img class="rib" src="promo/ye_ribbon.jpg" alt="">
+  <div class="tx"><div class="ov">${YE.year} YEAR-END · THANK YOU</div>
+    <div class="h">${YE.year}년 한 해도 닥터배 제품을<br>사랑해 주셔서 감사합니다.</div>
+    <div class="p">이번 연말 행사가 원장님 샵에 더욱 도움이 되는<br>기획이 되기를 바랍니다.</div>
+    <div class="sg">${YE.year+1}년에도 잘 부탁드립니다 · 닥터배 (BAE Lab)</div></div></div>`;
+
 /* ── 개인용 발송 명세서 ([소비자용] 상품) ──
    샵 이름·전문점/MJ 뱃지·멘토링 안내 등 납품샵 내용은 넣지 않는다. 12개월 이력도 개인 구매분만 (샵 납품 내역·금액이 소비자에게 나가지 않게). */
 const CS_LOOK = {      // 제품별 꾸밈 — 여기 없는 소비자용 제품은 이미지·사용법 없이 같은 톤으로만 나간다
@@ -1987,6 +2062,7 @@ function renderSheets(){
   const list = shops.filter(s=>s.include);
   if(!list.length){ $('#stage').innerHTML='<div id="empty">인쇄할 샵이 없습니다.</div>'; return; }
   const endKey = curDate===UNSHIPPED ? dkey(new Date()) : curDate;  // 이력 차트 종료일 (미발송=오늘)
+  yeCount();
   $('#stage').innerHTML = list.map((s,idx)=>{
     if(s.consumer) return consumerSheet(s, idx, endKey);
     const totQty = s.items.reduce((a,b)=>a+b.qty,0);
@@ -2000,18 +2076,19 @@ function renderSheets(){
         <td class="r pamt">${it.amt==null?'—':won(it.amt)}</td></tr>`;
     }).join('');
     const msg = [...s.msgs].filter(Boolean).join(' / ');
-    return `<div class="sheet${mbOf(s)?' mb':''}" data-idx="${idx}">
+    return `<div class="sheet${mbOf(s)?' mb':''}${s.yePromo?' ye':''}" data-idx="${idx}">
       <div class="sh-band">
         <img class="logo-img" src="drbae_logo.png" alt="Dr.BAE — Nature-Inspired Derma Technology">
         <div class="doc"><div class="t${s.isExtra?' extra':''}">${s.isExtra?'추가 발송':'발송 명세서'}</div><div class="d">${sheetDateText(s)}</div></div>
       </div>
       <div class="sh-shop">
-        <div class="label">SHIP TO</div>
+        ${YE_HANG(s)}<div class="label">SHIP TO${s.yePromo?`<span class="yeTag">❄ ${YE.year} 연말 감사 프로모션</span>`:''}</div>
         <div class="name">${esc(s.name)} <span class="heart">❤️</span>${SPEC_TAG(s)}</div>
         ${MB_BADGE(s)}
         ${MJ_BADGE(s)}
         ${MJ_RULE_BADGE(s)}
         ${MJ_CHECK(s)}
+        ${YE_CHECK(s)}
         <table class="meta">
           <tr><td class="k">수취인</td><td>${esc(s.recv)}${s.phone?`<span class="ph"><i>연락처</i>${esc(s.phone)}</span>`:''}</td></tr>
           <tr><td class="k">배송지</td><td>${esc(s.addr)}</td></tr>
@@ -2023,8 +2100,10 @@ function renderSheets(){
         <tbody>${itemsHtml}</tbody>
       </table>
       <div class="sumRow"><span>품목 ${s.items.length}종</span><span>총 수량 <b>${totQty}개</b></span>${s.isExtra?'':`<span>총 주문금액 <b>${won(totAmt)}</b></span>`}</div>
+      ${YE_NOTICE(s)}
       ${HIST_BOX(s, endKey, '월별 제품군별 주문 현황')}
       ${MEMO_BOX(s)}
+      ${YE_THANKS(s)}
       ${MENTOR_BOX(s)}
       <div class="sh-foot">
         <div class="ord">${s.isExtra?'추가 발송 · 주문 외 발송건':'주문번호 '+[...s.orders].map(esc).join(' · ')}</div>
