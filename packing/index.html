@@ -57,6 +57,8 @@
   .dateBtn small{color:#8A8378; font-size:11px;}
   .dateBtn.on{background:var(--brand); border-color:var(--brand); color:#fff;}
   .dateBtn.on small{color:#F1C8CE;}
+  .dateBtn small .xn{color:#C2410C; font-weight:800;}
+  .dateBtn.on small .xn{color:#fff;}
 
   #shopList{display:flex; flex-direction:column; gap:3px;}
   .shopRow{display:flex; align-items:center; gap:8px; font-size:12.5px; padding:5px 6px; border-radius:6px;}
@@ -1068,7 +1070,7 @@ function renderDates(){
     const d = groupDate(r); if(!d) return;
     if(d < cutoff) return;   // 3개월 이전 데이터는 날짜 목록에서 제외
     const k = dkey(d);
-    if(!map.has(k)) map.set(k,{rows:0, shops:new Set()});
+    if(!map.has(k)) map.set(k,{rows:0, shops:new Set(), extra:0});
     const e = map.get(k); e.rows++;
     e.shops.add(addrKey(r));
   });
@@ -1076,8 +1078,8 @@ function renderDates(){
   Object.values(MEMOS).forEach(v=>{
     if(!(v.type==='extra' && v.date)) return;
     const d = new Date(v.date+'T00:00:00'); if(isNaN(d) || d<cutoff) return;
-    if(!map.has(v.date)) map.set(v.date,{rows:0, shops:new Set()});
-    const e = map.get(v.date); e.rows++; e.shops.add('X|'+normAddr(v.addr||''));
+    if(!map.has(v.date)) map.set(v.date,{rows:0, shops:new Set(), extra:0});
+    map.get(v.date).extra++;             // 주문과 따로 센다 — 명세서 장수 = 샵 수 + 추가 수 (2026-12-24)
   });
   // 미발송(발송일 없음) 주문은 맨 위에 고정 버튼으로 — 오늘 포장할 대상
   const unRows = RAW.filter(r=>!groupDate(r));
@@ -1090,7 +1092,7 @@ function renderDates(){
     const d = new Date(k), e = map.get(k);
     return `<button class="dateBtn" data-k="${k}">
       <span>${dfmt(k)} <small>(${WD[d.getDay()]})</small></span>
-      <small>샵 ${e.shops.size} · ${e.rows}건</small></button>`;
+      <small>${[e.rows?`샵 ${e.shops.size} · ${e.rows}건`:'', e.extra?`<b class="xn">추가 ${e.extra}</b>`:''].filter(Boolean).join(' · ')}</small></button>`;
   }).join('')) || '<span class="hint">최근 3개월 내 발송 날짜가 없습니다.</span>';
   box.querySelectorAll('.dateBtn').forEach(b=>b.onclick=()=>{
     clearSearch(true);                       // 날짜 선택 = 검색 모드 해제
@@ -1099,6 +1101,16 @@ function renderDates(){
     curDate = b.dataset.k;
     buildShops();
   });
+}
+
+/* 추가발송이 생기거나 지워지면 날짜 목록의 숫자도 다시 센다 — 선택 표시와 스크롤 위치는 그대로.
+   (예전에는 데이터를 불러올 때만 세어서, 그 뒤에 만든 추가발송이 숫자에 빠져 있었다) */
+function refreshDates(){
+  if(!RAW.length || !curDateCol) return;
+  const box = $('#dateList'), on = box.querySelector('.dateBtn.on'), k = on && on.dataset.k, top = box.scrollTop;
+  renderDates();
+  if(k) box.querySelectorAll('.dateBtn').forEach(x=>x.classList.toggle('on', x.dataset.k===k));
+  box.scrollTop = top;
 }
 
 /* ══════════════ 샵 그룹핑 ══════════════ */
@@ -1749,6 +1761,7 @@ async function loadMemosFromServer(){
         if(PENDING_MEMO){ if(PENDING_MEMO.entry) MEMOS[PENDING_MEMO.k] = PENDING_MEMO.entry; else delete MEMOS[PENDING_MEMO.k]; }   // 아직 안 보낸 편집은 다른 기기의 갱신이 와도 지우지 않는다
         const changed = JSON.stringify(MEMOS) !== JSON.stringify(m0);
         resolve();
+        if(changed) refreshDates();
         if(changed && curDate) buildShops();
       }, e=>{ console.warn('메모 구독 실패:', e.message); memoSaveWarn(true); resolve(); });
     });
@@ -1756,7 +1769,7 @@ async function loadMemosFromServer(){
   }
   try{
     const res = await fetch('/api/memos', {cache:'no-store'});
-    if(res.ok){ MEMOS = await res.json() || {}; Object.values(MEMOS).forEach(normSkus); mergePendingExtras(); }
+    if(res.ok){ MEMOS = await res.json() || {}; Object.values(MEMOS).forEach(normSkus); mergePendingExtras(); refreshDates(); }
   }catch(e){ console.warn('메모 로딩 실패(서버 미지원?):', e.message); }
 }
 let memoSaveTimer = null;
@@ -1884,6 +1897,7 @@ function persistMemo(s, text, products, qty){
     if(isX){ MEMOS[k].type='extra'; MEMOS[k].qty=q; }
   }
   else delete MEMOS[k];
+  if(isX) refreshDates();
   const entrySnap = MEMOS[k] ? JSON.parse(JSON.stringify(MEMOS[k])) : null;   // 저장 시점까지 원격 갱신에 덮이지 않게 지금 값을 잡아 둔다
   clearTimeout(memoSaveTimer);
   memoSaveState('저장 중…');
@@ -2376,7 +2390,7 @@ async function refreshMemosLocal(){
   const keep = keepKey ? MEMOS[keepKey] : undefined;
   const before = JSON.stringify(MEMOS);
   await loadMemosFromServer();
-  if(keepKey){ if(keep) MEMOS[keepKey] = keep; else delete MEMOS[keepKey]; }
+  if(keepKey){ if(keep) MEMOS[keepKey] = keep; else delete MEMOS[keepKey]; refreshDates(); }
   if(JSON.stringify(MEMOS) === before) return;
   const searching = $('#searchInfo').style.display === 'block';
   if(editing || searching){ if(shops.length) renderSheets(); }   // 입력 중인 메모 상자·검색 결과는 그대로 두고 명세서만 다시 그림
