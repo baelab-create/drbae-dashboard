@@ -1375,7 +1375,7 @@ function renderShopList(){
     const lv = (rv && rv.lv === 'crit') || ue === '없음' ? 'crit' : ((rv && rv.lv === 'warn') || ue === '확인 전') ? 'warn' : '';
     const rb = lv ? `<span class="ruleDot ${lv}" title="${ue==='없음'?'교육 기록 없음 — MJ 취소 대상 / ':ue==='확인 전'?'교육 확인 전 — MJ 발송 보류 / ':''}${rv?`이번 발송 마이크로젝션 ${rv.mj}박스 · 스킨부스터 ${rv.sb}박스 / 최근 90일(이번 발송 포함) 마이크로젝션 ${rv.mj90}박스 · 스킨부스터 ${rv.sb90}박스`:''}">${lv==='crit'?'⛔':'⚠'}</span>` : '';
     return `<div class="shopRow">${rb}
-      ${dp}${xb}${s.consumer?'<span class="csDot">개인</span> ':''}${s.yePromo?(ye26(s)?'<span class="yeDot" title="연말 프로모션 · 2026년 주문 '+ye26(s)+'건">❄</span> ':'<span class="yeDot no" title="연말 프로모션 · 2026년 주문 내역 없음">❄ 26년 주문 없음</span> '):''}<span class="nm" title="${s.name}">${s.name}</span>
+      ${dp}${xb}${s.consumer?'<span class="csDot">개인</span> ':''}${s.yePromo?(ye26(s)?'<span class="yeDot" title="연말 프로모션 · 2026년 주문 '+ye26(s)+'건">❄</span> ':yeOk(s)?'<span class="yeDot" title="연말 프로모션 · 본사 확인 완료">❄</span> ':'<span class="yeDot no" title="연말 프로모션 · 2026년 주문 내역 없음">❄ 26년 주문 없음</span> '):''}<span class="nm" title="${s.name}">${s.name}</span>
       <span class="qty">${q}개</span>
       <button data-p="${i}">인쇄</button></div>`;
   }).join('');
@@ -1982,9 +1982,13 @@ function MEMO_BOX(s){
    · 안내 메시지 — 프로모션 주문을 뺀 2026년 주문이 없는 샵 (행사 대상은 '26년 주문 내역이 있는 샵')
    · 2026년 주문 확인 줄 — 본사 화면 전용 (인쇄 안 됨)
    2026년 주문 여부는 병합된 샵(엔티티) 기준, 개인용([소비자용]) 구매는 세지 않는다. */
-const YE = {re:/\[\s*연말\s*프로모션\s*\]/, year:2026};
+const YE = {re:/\[\s*연말\s*프로모션\s*\]/, year:2026,
+  // 본사에서 확인해 '주문 내역 없음' 안내를 빼기로 한 샵 — 그 샵의 주문번호로 지정 (같은 샵의 다른 프로모션 주문에도 적용)
+  okOrders:new Set([
+    '2026122370998151',   // 도트앤라인 (2026-12-23 확인)
+  ])};
 const isYeRow = r => YE.re.test(String(r[COLS.prod]||''));
-let YE_CNT = null;
+let YE_CNT = null, YE_OK = new Set();
 function yeCount(){
   const m = new Map();
   RAW.forEach(r=>{
@@ -1996,12 +2000,15 @@ function yeCount(){
     m.get(e).add(String(r[COLS.order]));
   });
   YE_CNT = m;
+  YE_OK = new Set(RAW.filter(r=>YE.okOrders.has(String(r[COLS.order]))).map(r=>ENT.find('A:'+addrKey(r))));
 }
+const yeOk = s => YE_OK.has(ENT.find('A:'+s.key));
 const ye26 = s => { const o = YE_CNT && YE_CNT.get(ENT.find('A:'+s.key)); return o ? o.size : 0; };
 const YE_CHECK = s => !s.yePromo ? '' : ye26(s)
   ? `<div class="yeChk ok">❄ 연말 프로모션 · ${YE.year}년 주문 ${ye26(s)}건 확인 (본사 화면 전용)</div>`
+  : yeOk(s) ? `<div class="yeChk ok">❄ 연말 프로모션 · 본사 확인 완료 (본사 화면 전용)</div>`
   : `<div class="yeChk no">❄ 연말 프로모션 · ${YE.year}년 주문 내역 없음 — 안내 메시지가 함께 인쇄됩니다 (본사 화면 전용)</div>`;
-const YE_NOTICE = s => (!s.yePromo || ye26(s)) ? '' : `<div class="yeNotice"><span class="mk">연말 프로모션 안내</span>
+const YE_NOTICE = s => (!s.yePromo || ye26(s) || yeOk(s)) ? '' : `<div class="yeNotice"><span class="mk">연말 프로모션 안내</span>
   이번 연말 프로모션은 <b>${YE.year}년 한 해 닥터배를 활용해 주신 원장님들께 감사한 마음</b>을 담아 준비한 행사입니다.
   원장님 샵은 현재 ${YE.year}년 주문 내역이 확인되지 않는 샵으로 조회되고 있습니다.
   그럼에도 <b>${YE.year+1}년에는 닥터배 제품을 더 많이 사용해 주시기를 바라는 마음</b>으로, 이번 주문은 그대로 발송해 드립니다.
