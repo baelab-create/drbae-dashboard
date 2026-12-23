@@ -753,6 +753,12 @@ const CLOUD = new URLSearchParams(location.search).has('cloud');
 const FB = CLOUD ? (()=>{ try{ return (parent!==window && parent.firebase && parent.firebase.apps.length) ? parent.firebase : null; }catch(e){ return null; } })() : null;
 const CDB = FB ? FB.firestore() : null;
 const cref = p => CDB.doc(p);
+/* Firestore 에 쓸 데이터는 반드시 대시보드(부모 창) 쪽 객체로 바꿔서 넘긴다.
+   이 페이지는 iframe 이라 여기서 만든 {…} 는 부모 창의 Object 와 원형(prototype)이 달라, 부모의 Firestore 가
+   "Data must be an object, but it was: a custom Object object" 로 거부한다 — 대시보드에서 읽기는 되는데
+   메모 저장·🔄 요청만 실패하던 원인 (2026-12-22 확인). serverTimestamp 같은 표식은 변환 뒤에 붙인다. */
+const cloudData = (o, stampField) => { const d = parent.JSON.parse(JSON.stringify(o));
+  if(stampField) d[stampField] = FB.firestore.FieldValue.serverTimestamp(); return d; };
 async function cloudJson(name){
   const d = await cref('packing/'+name).get();
   return d.exists ? JSON.parse(d.data().json || 'null') : null;
@@ -780,7 +786,7 @@ async function cloudRefresh(){
   if(!CDB) return {ok:false, log:'클라우드 연결 없음'};
   const reqId = Date.now().toString(36) + Math.random().toString(36).slice(2,6);
   const ref = cref('packing/refresh');
-  await ref.set({reqId, requestedAt: FB.firestore.FieldValue.serverTimestamp(), by:'대시보드'}, {merge:true});
+  await ref.set(cloudData({reqId, by:'대시보드'}, 'requestedAt'), cloudData({merge:true}));
   return await new Promise(resolve=>{
     let un = null;
     const timer = setTimeout(()=>{ if(un) un(); resolve({ok:false, log:'포장 PC 응답 없음 (4분)'}); }, 240000);
@@ -1699,6 +1705,7 @@ const MJ_RULE_BADGE = s => {
 };
 
 let memoUnsub = null;
+let PENDING_MEMO = null;   // 대시보드: 「포장 PC로 보내기」 전의 편집 {k, entry}
 async function loadMemosFromServer(){
   if(CLOUD){   // 실시간 구독 — 포장 PC·다른 기기에서 쓴 메모가 바로 보인다 (한 번만 등록)
     if(!CDB || memoUnsub) return;
@@ -1707,6 +1714,7 @@ async function loadMemosFromServer(){
         const m0 = MEMOS, m = {};
         snap.forEach(d=>{ const x = d.data(); if(x.key && !x.deleted && x.entry) m[x.key] = normSkus(x.entry); });
         MEMOS = m; mergePendingExtras();
+        if(PENDING_MEMO){ if(PENDING_MEMO.entry) MEMOS[PENDING_MEMO.k] = PENDING_MEMO.entry; else delete MEMOS[PENDING_MEMO.k]; }   // 아직 안 보낸 편집은 다른 기기의 갱신이 와도 지우지 않는다
         const changed = JSON.stringify(MEMOS) !== JSON.stringify(m0);
         resolve();
         if(changed && curDate) buildShops();
@@ -1853,9 +1861,9 @@ function persistMemo(s, text, products, qty){
                                     ...(isX ? {type:'extra', qty:q} : {})});
     const post = CLOUD ? async ()=>{
       if(!CDB) throw new Error('클라우드 연결 없음');
-      await CDB.collection('packing_memos').doc(await memoDocId(k)).set({
-        key:k, entry:entrySnap, deleted:!entrySnap, updatedAt:Date.now(),
-        serverAt: FB.firestore.FieldValue.serverTimestamp(), by:'대시보드'});
+      await CDB.collection('packing_memos').doc(await memoDocId(k)).set(cloudData({
+        key:k, entry:entrySnap, deleted:!entrySnap, updatedAt:Date.now(), by:'대시보드'}, 'serverAt'));
+      if(PENDING_MEMO && PENDING_MEMO.k === k) PENDING_MEMO = null;
     } : async ()=>{
       const res = await fetch('/api/memo', {method:'POST',
         headers:{'Content-Type':'application/json'}, body:payload});
@@ -1869,6 +1877,7 @@ function persistMemo(s, text, products, qty){
     }
     buildShops();   // 명세서 메모 박스 + 차트 '서비스 제공' 마커 갱신
   };
+  if(CLOUD) PENDING_MEMO = {k, entry: entrySnap};
   if(CLOUD) memoSaveState('✎ 아직 안 보냄 — 「포장 PC로 보내기」를 눌러 주세요');   // 대시보드: 버튼을 눌러야 전송 (교수님 2026-10-16 — 자주 있는 일이 아니라 실시간 대신 확실하게)
   else memoSaveTimer = setTimeout(memoSaveRun, 500);                               // 포장 PC: 0.5초 뒤 자동 저장
 }
