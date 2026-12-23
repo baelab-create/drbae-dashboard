@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>닥터배 발송 명세서 — 택배 포장 프로그램</title>
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="../shared/product_rules.js?v=20261220"></script>
+<script src="../shared/product_rules.js?v=20261224"></script>
 <style>
   :root{
     --brand:#8E1F2F;          /* 닥터배 딥 버건디 */
@@ -228,6 +228,16 @@
   .pqty{font-size:21px; font-weight:900; text-align:center;}
   .pqty small{font-size:11px; font-weight:700; color:var(--ink-soft); margin-left:1px;}
   .pamt{font-size:13.5px; font-weight:700; white-space:nowrap;}
+  /* 세트 구성품 표 (오프라인 행사 세트) */
+  .items .kitTr td{padding:2.5mm 3mm 3mm; background:#F7F8FA; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .kitHd{font-size:11.5px; font-weight:700; color:var(--ink-soft); margin-bottom:1.2mm;}
+  .kitHd b{color:#1F3F7A;}
+  .kitGrid{display:grid; grid-template-columns:1fr 1fr; grid-auto-flow:column; column-gap:8mm;}
+  .kitIt{display:flex; align-items:center; gap:2mm; border-bottom:1px solid var(--line); padding:1.3mm 0; font-size:13px; font-weight:700;}
+  .kitIt i{width:2.6mm; height:2.6mm; border-radius:50%; flex:0 0 auto; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .kitIt span{flex:1; white-space:nowrap;}
+  .kitIt b{font-size:15.5px; font-weight:900; white-space:nowrap;}
+  .kitIt b small{font-size:11px; font-weight:700; margin-left:1px;}
 
   .sumRow{display:flex; justify-content:flex-end; gap:8mm; margin-top:4mm;
     font-size:13px; font-weight:800; border-top:2px solid var(--ink); padding-top:3mm;}
@@ -983,7 +993,7 @@ function ingest(header, label){
     if(!DATE_COLS.length) DATE_COLS = header.filter(h => RAW.filter(r=>toDate(r[h])).length > RAW.length*0.5);
     curDateCol = DATE_COLS.find(h=>h.includes('주문일')) || DATE_COLS.find(h=>h.includes('발송일')) || DATE_COLS[0] || null;
     curDate = null;
-    SHEET_DATES = null; SPEC_ENT = null;   // 데이터가 바뀌면 샵별 명세서 날짜·전문점 집합도 다시 계산
+    SHEET_DATES = null; SPEC_ENT = null; MENTOR_ENT = null;   // 데이터가 바뀌면 샵별 명세서 날짜·전문점 집합도 다시 계산
     buildEntities();
 
     $('#fileInfo').style.display='block';
@@ -1275,10 +1285,11 @@ function accumShopRow(map, mapKey, r){
     main = ci.title; sub = ci.pack > 1 ? `${ci.pack}개 구성 × ${qty}세트` : optTxt;
     qty *= ci.pack;
   }
-  { const pc = promoCase(r[COLS.opt], r[COLS.prod]); if(pc){ main = pc.title; sub = '구성: ' + pc.text; } }   // 마이크로젝션 프로모션 CASE: 실제로 담을 제품을 아랫줄에
+  let kitRows = null;                      // 오프라인 행사 세트: 구성품을 표로 (promoCase 의 rows)
+  { const pc = promoCase(r[COLS.opt], r[COLS.prod]); if(pc){ main = pc.title; if(pc.rows){ kitRows = pc.rows; sub = pc.edu + ' 포함'; } else sub = '구성: ' + pc.text; } }   // 마이크로젝션 프로모션 CASE: 실제로 담을 제품을 아랫줄에
   { const rc = mjRuleCount(r[COLS.opt], r[COLS.prod], qty); s.rule = s.rule || {mj:0, sb:0}; s.rule.mj += rc.mj; s.rule.sb += rc.sb; }
   const ik = main+'|'+sub;
-  if(!s.items.has(ik)) s.items.set(ik,{main, sub:(sub!==main?sub:''), qty:0, amt:0, sku:skusOf(r)[0]});
+  if(!s.items.has(ik)) s.items.set(ik,{main, sub:(sub!==main?sub:''), qty:0, amt:0, sku:skusOf(r)[0], kitRows});
   const it = s.items.get(ik);
   it.qty += qty;
   it.amt += Number(r[COLS.amt]) || 0;
@@ -1444,7 +1455,7 @@ let SPEC_ENT = null;
 function specEntities(){
   if(!SPEC_ENT){
     SPEC_ENT = new Set();
-    RAW.forEach(r=>{ if(/전문점/.test(String(r[COLS.prod]||'')+String(r[COLS.opt]||''))) SPEC_ENT.add(ENT.find('A:'+addrKey(r))); });
+    RAW.forEach(r=>{ if(/전문점/.test(String(r[COLS.prod]||'')+String(r[COLS.opt]||'')) || (promoCase(r[COLS.opt], r[COLS.prod])||{}).spec) SPEC_ENT.add(ENT.find('A:'+addrKey(r))); });
   }
   return SPEC_ENT;
 }
@@ -1506,7 +1517,28 @@ function partnerLabel(name){
    어느 지점인지 알 수 없고, 관리대장에 없으면 본사 직거래다 (교수님 2026-11-18). */
 function mentorOf(s){
   const mm = masterOfShop(s);
-  return (mm && mm.partner) ? partnerLabel(mm.partner) : '';
+  return (mm && mm.partner) ? partnerLabel(mm.partner) : mentorSetOf(s);
+}
+/* 본사가 담당 파트너를 직접 알려 준 샵 — 그 샵의 주문번호로 지정 (주문 옵션에 파트너 선택이 없는 행사 주문 등).
+   관리대장에 연결되면 거기 적힌 파트너가 우선이다. */
+const MENTOR_ORDERS = {
+  '2026122242995781':'쟌피오베르 양산점',   // 미엘래쉬 (KIT 동문의 밤, 2026-12-23 확인)
+};
+let MENTOR_ENT = null;
+function mentorSetOf(s){
+  if(!s || !s.key) return '';
+  if(!MENTOR_ENT){
+    MENTOR_ENT = new Map();
+    RAW.forEach(r=>{ const p = MENTOR_ORDERS[String(r[COLS.order])]; if(p) MENTOR_ENT.set(ENT.find('A:'+addrKey(r)), p); });
+  }
+  return MENTOR_ENT.get(ENT.find('A:'+s.key)) || '';
+}
+/* 세트 구성품 표 (두 칸) — 포장하면서 하나씩 확인할 수 있게 */
+function KIT_ROWS(it){
+  if(!it.kitRows) return '';
+  const sb = it.kitRows.filter(x=>MJ_RULE_SB.has(x.sku)).reduce((a,x)=>a+x.show,0)*it.qty;
+  return `<tr class="kitTr"><td colspan="3"><div class="kitHd">세트 구성품 <b>${it.kitRows.length}종</b>${sb?` · 스킨부스터 합계 <b>${sb}박스</b>`:''}</div><div class="kitGrid" style="grid-template-rows:repeat(${Math.ceil(it.kitRows.length/2)},auto)">`
+    + it.kitRows.map(x=>`<div class="kitIt"><i style="background:${SKU_COLOR[x.sku]||'#999'}"></i><span>${esc(x.name)}</span><b>${x.show*it.qty}<small>${x.unit}${x.note?` (${x.n*it.qty}개)`:''}</small></b></div>`).join('') + '</div></td></tr>';
 }
 /* 관리대장에 적힌 상호 — 주문 표기(원장 이름 등)와 다르면 '메꾸리 (장효선)' 처럼 함께 적는다 */
 function mentorShopName(s){
@@ -1643,7 +1675,7 @@ function mjEduState(s){
   return '없음';
 }
 /* 이 시트에 전문점 교육 할인 구성(실물 150만/200만 행)이 있는가 — 2,500원 등록 행(파트너 선택)만 있는 시트는 아님 */
-const kitOf = s => s.isExtra ? false : [...s.items.values()].some(it => /CASE\s*\d|교육\s*과정\s*선택/.test((it.main||'')+' '+(it.sub||'')));
+const kitOf = s => s.isExtra ? false : [...s.items.values()].some(it => !!it.kitRows || /CASE\s*\d|교육\s*과정\s*선택/.test((it.main||'')+' '+(it.sub||'')));
 /* 마이크로젝션 출고 점검표 (화면 전용) — 공통 운영규칙 §17.1: 해당되는 판정을 모두 함께 보여 준다 */
 const MJ_CHECK = s => {
   const mj = hasMJOf(s), kit = kitOf(s); if(!mj && !kit) return '';
@@ -1663,8 +1695,8 @@ const MJ_CHECK = s => {
     }
   }
   if(kit){
-    const mm2 = masterOfShop(s), pick = s.partnerPick ? partnerLabel(s.partnerPick) : '', linked = mm2 && mm2.partner ? partnerLabel(mm2.partner) : '';
-    if(pick) add('ok', '담당 파트너', `전문점 구성 주문 · 파트너 원장님 선택 [${esc(pick)}]${linked&&linked!==pick?` · 관리대장 [${esc(linked)}]`:''} (MJ-SPEC-002)`);
+    const mm2 = masterOfShop(s), pick = s.partnerPick ? partnerLabel(s.partnerPick) : mentorSetOf(s), linked = mm2 && mm2.partner ? partnerLabel(mm2.partner) : '';
+    if(pick) add('ok', '담당 파트너', `전문점 구성 주문 · ${s.partnerPick?'파트너 원장님 선택':'본사 지정'} [${esc(pick)}]${linked&&linked!==pick?` · 관리대장 [${esc(linked)}]`:''} (MJ-SPEC-002)`);
     else if(linked) add('ok', '담당 파트너', `주문 옵션에 선택은 없지만 관리대장 [${esc(linked)}]에 등록된 샵 (MJ-SPEC-002)`);
     else add('warn', '담당 파트너 선택 없음', '전문점 구성 주문은 담당 파트너 원장님 선택이 필수 — 주문 옵션 확인, 미확인이면 본사 확인 (PARTNER_SELECTION_MISSING)');
     add('ok', '할인 구성 출고', '전문점 교육 할인 구성은 정해진 공장 박스 수량 그대로 발송 — 박스를 쪼개어 소량 발송하지 않는다 (MJ-PACK-001)');
@@ -2089,7 +2121,7 @@ function renderSheets(){
         <td><div class="pname" style="color:${col}">${esc(it.main)}</div>
             ${it.sub?`<div class="psub" style="color:${col}">${esc(it.sub)}</div>`:''}</td>
         <td class="c pqty">${it.qty}<small>개</small></td>
-        <td class="r pamt">${it.amt==null?'—':won(it.amt)}</td></tr>`;
+        <td class="r pamt">${it.amt==null?'—':won(it.amt)}</td></tr>${KIT_ROWS(it)}`;
     }).join('');
     const msg = [...s.msgs].filter(Boolean).join(' / ');
     return `<div class="sheet${mbOf(s)?' mb':''}${s.yePromo?' ye':''}" data-idx="${idx}">

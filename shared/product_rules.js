@@ -57,7 +57,7 @@ function productsOfSku(opt, nm){
   for(const [k,v] of optPairs(opt)){
     if(k.includes('샵')) continue;
     const kv=k+' '+v;
-    if(k.includes('교육')||/^\s*CASE\s*\d/.test(v)||k.includes('파트너 원장님')) ps.add('EDU');   // 교육 과정·파트너 선택 행 — 'CASE 2 [피부] 마이크로젝션-심화'가 MJ 로 잡히지 않게 맨 앞에서
+    if(k.includes('교육')||/^\s*CASE\s*\d/.test(v)||k.includes('파트너 원장님')||k.includes('오프라인 행사가')) ps.add('EDU');   // 교육 과정·파트너 선택 행 — 'CASE 2 [피부] 마이크로젝션-심화'가 MJ 로 잡히지 않게 맨 앞에서
     else if(kv.includes('마이크로젝션')) ps.add('MJ');
     else if(kv.includes('더마커런트')) ps.add('DERMA');
     else if(k.includes('퍼밍 재생크림')) ps.add('FIRM');
@@ -189,11 +189,32 @@ const PROMO_CASES = [
   {no:4, re:/^CASE4\[문의후선택\]$/, title:'CASE 4 [문의 후 선택]', edu:'두피 교육',
    items:{EXO_BLACK:1, SCALP_S:18, SCALP_B:1}}
 ];
+/* 오프라인 행사 전용 결제창 — 상품명(re)과 옵션 '오프라인 행사가 선택'의 값(sel)으로 구성을 찾는다.
+   구성 = 스마트스토어 상품 상세의 '발송되는 제품 세트 구성' 표 (증정품 포함 최종 수량). 단위는 위 CASE 표와 같다 (MJ 는 낱개: 4박스 = 20개).
+   spec: 전문점 구성(150만/200만) → 명세서에 '닥터배 전문점' 표시 */
+const PROMO_EVENTS = [
+  {no:'KIT-150', re:/동문의\s*밤/, sel:/^\[피부\]150만원/, title:'KIT 글로벌 K뷰티학과 동문의 밤 — [피부] 세트', edu:'제품 활용 교육·멘토링', spec:['skin'],
+   items:{LIQMASK:2, EXO_BLUE:2, PDRN:2, TOCO_LIQ:2, CALCI:2, GEL150:15, MJ:20, AIR:1, BANNER:1}},
+  {no:'KIT-200', re:/동문의\s*밤/, sel:/^\[피부\+두피\]200만원/, title:'KIT 글로벌 K뷰티학과 동문의 밤 — [피부+두피] 세트', edu:'제품 활용 교육·멘토링', spec:['skin','scalp'],
+   items:{LIQMASK:3, EXO_BLUE:3, PDRN:3, TOCO_LIQ:3, CALCI:3, EXO_BLACK:3, GEL150:15, SCALP_B:3, MJ:20, AIR:1, BANNER:1}}
+];
+/* 행사 구성표에 적힌 이름·수량 표기 (명세서 구성품 표) */
+const EVENT_LABEL = {LIQMASK:'엑소토카인 리퀴드 마스크', EXO_BLUE:'엑소토카인 블루', PDRN:'피디로엔 핑크', TOCO_LIQ:'엑소토카인 토코포르테', CALCI:'칼리파우더',
+  EXO_BLACK:'엑소토카인 블랙 포 스칼프', GEL150:'엑소토카인 에센스 겔 150mL', SCALP_B:'스칼프 부스터(헤어토닉) 500mL', MJ:'마이크로젝션', AIR:'마이크로블랙 에어건', BANNER:'미니 배너 7종'};
+function promoEvent(opt, nm){
+  const m = String(opt||'').match(/오프라인\s*행사가\s*선택\s*[:：]\s*([^/]+)/); if(!m) return null;
+  const v = m[1].replace(/\s/g,''), e = PROMO_EVENTS.find(x=>x.re.test(String(nm||'')) && x.sel.test(v)); if(!e) return null;
+  const rows = Object.keys(e.items).map(k=>{ const n = e.items[k];
+    return {sku:k, name:EVENT_LABEL[k]||skuLabel(k), n, unit: k==='MJ' ? '박스' : PROMO_BOX.has(k) ? '박스' : k==='BANNER' ? '세트' : '개', show: k==='MJ' ? n/5 : n, note: k==='MJ' ? n+'개' : ''}; });
+  return {no:e.no, title:e.title, edu:e.edu, items:e.items, spec:e.spec, rows,
+    text: rows.map(x=>x.name+' '+x.show+x.unit+(x.note?`(${x.note})`:'')).join(' · ') + ' · ' + e.edu + ' 포함'};
+}
 const PROMO_BOX = new Set(['EXO_BLUE','PDRN','TOCO_LIQ','CALCI','LIQMASK','EXO_BLACK']);
 /* 주문 행(옵션정보, 상품명) → 프로모션 CASE {no, title, edu, items:{SKU:수량}, text:'리퀴드마스크 2박스 · …'} 또는 null */
 function promoCase(opt, nm){
   const o = String(opt||''), p = String(nm||'');
   if(/교육\s*과정\s*선택/.test(o)) return null;                                   // 옛 결제창
+  { const ev = promoEvent(o, p); if(ev) return ev; }                             // 오프라인 행사 전용 결제창
   const m = o.match(/마이크로젝션\s*프로모션\s*구성\s*[:：]\s*([^/]+)/);
   const v = (m ? m[1] : p).replace(/\s/g,'');
   const c = PROMO_CASES.find(x=>x.re.test(v));
