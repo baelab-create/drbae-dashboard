@@ -359,6 +359,9 @@
   .addNotice .mk{display:block; font-size:10.5px; letter-spacing:.15em; font-weight:900; color:#B85C0A; margin-bottom:.5mm;}
   .addNotice b{font-weight:900; color:#B85C0A;}
   .sheet.fit2 .addNotice{font-size:10.5px; padding:1.6mm 3.5mm;}
+  .sentBtn{margin-left:8px; padding:4px 11px; border:0; border-radius:7px; background:#17603A; color:#fff; font:800 11.5px/1.4 inherit; font-family:inherit; cursor:pointer;}
+  .shChk.ok .sentBtn{background:#fff; color:#5A554E; border:1px solid #C9C2B6;}
+  .sentBtn:disabled{opacity:.6;}
   .shHead{font-size:11.5px; font-weight:900; padding:7px 6px 3px; letter-spacing:.02em;}
   .shHead.wait{color:#B85C0A;} .shHead.ok{color:#17603A; margin-top:8px; border-top:1px dashed #C9C2B6; padding-top:10px;}
   .shHead small{font-weight:600; color:#8A8378; margin-left:4px;}
@@ -1006,7 +1009,7 @@ function ingest(header, label){
       oid:   find('주문자ID') || find('주문자아이디'),
       sid:   find('거래처ID'),                        // 거래처 마스터 ID (collect_orders 가 채움)
       odate: find('주문일'),
-      track: find('송장번호'), how: find('배송방법'), courier: find('택배사'),   // 📦 발송 상태 판정용
+      track: find('송장번호'), poid: header.find(h=>String(h).trim()==='상품주문번호'), how: find('배송방법'), courier: find('택배사'),   // 📦 발송 상태 판정용
       msg:   find('배송메세지') || find('배송메시지') || find('배송요청'),
       amt:   find('최종상품별총주문금액') || find('총주문금액') || find('주문금액'),
     };
@@ -1189,22 +1192,74 @@ const cleanProd = s => fixProductTypos(s)
 /* ══════════════ 📦 발송 상태 (스마트스토어 송장번호 기준) ══════════════
    같은 날 같은 샵이라도 '송장이 입력된 주문(발송 완료)'과 '아직 없는 주문(포장 대기)'은 명세서를 따로 만든다.
    → 오전에 보낸 샵이 오후에 추가 주문을 해도 이미 보낸 품목과 섞이지 않는다 (같은 곳에 두 번 보내는 실수 방지, 2026-12-24).
-   S = 송장 있음 · P = 택배인데 송장 없음 · N = 직접전달·방문수령 등 송장이 없는 배송 */
+   S = 송장 있음 · D = 사람이 「직접 보냄 완료」로 표시 · P = 택배인데 송장 없음 · N = 직접전달·방문수령 등 송장이 없는 배송
+   D 표시는 메모 저장소에 별도 항목(키 끝이 |D 또는 |D|번호)으로 둔다 → 포장 PC·대시보드가 그대로 동기화하고 서버는 고칠 필요가 없다.
+   샵이 아니라 상품주문번호 단위로 기록한다 — 같은 날 나중에 들어온 추가 주문까지 완료로 묻히지 않게 (2026-12-25). */
+const isSentMark = k => /\|D(\|[^|]*)?$/.test(k);
+let SENT = {src:null, n:-1, ids:new Map(), extra:new Map()};
+function sentMarks(){
+  const keys = Object.keys(MEMOS);
+  if(SENT.src === MEMOS && SENT.n === keys.length) return SENT;
+  SENT = {src:MEMOS, n:keys.length, ids:new Map(), extra:new Map()};
+  keys.filter(isSentMark).forEach(k=>{
+    const t = String(MEMOS[k].memo||''), at = (/완료 (\S+ \S+)/.exec(t)||[])[1] || '';
+    if(k.endsWith('|D')) SENT.extra.set(k.slice(0,-2), {k, at});
+    else (t.split('#')[1]||'').split(',').filter(Boolean).forEach(id=>SENT.ids.set(id.trim(), {k, at}));
+  });
+  return SENT;
+}
+const poidOf = r => COLS.poid ? String(r[COLS.poid]||'').trim() : '';
+const sentRow = r => { const v = shipState(r); return v === 'S' || v === 'D'; };
+const sentInfo = s => s.isExtra ? sentMarks().extra.get(s.extraKey) : [...(s.poids||[])].map(i=>sentMarks().ids.get(i)).find(Boolean);
+async function saveMark(k, entry){
+  if(CLOUD){
+    if(!CDB) throw new Error('클라우드 연결 없음');
+    await CDB.collection('packing_memos').doc(await memoDocId(k)).set(cloudData({
+      key:k, entry, deleted:!entry, updatedAt:Date.now(), by:'대시보드'}, 'serverAt'));
+  }else{
+    const res = await fetch('/api/memo', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(entry ? {key:k, ...entry} : {key:k, memo:'', products:[]})});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+  }
+  if(entry) MEMOS[k] = entry; else delete MEMOS[k];
+  SENT.src = null;
+}
+/* 「직접 보냄 완료」·「완료 취소」 — 스토어에 송장번호가 없는 발송(직접 전달·방문 수령·퀵·추가발송)을 완료로 표시 */
+async function toggleSent(idx, btn){
+  const s = shops[idx]; if(!s) return;
+  const undo = s.done;
+  if(!confirm(undo ? `[${s.name}] 직접 보냄 완료를 취소할까요?\n다시 「포장할 것」으로 돌아갑니다.`
+    : `[${s.name}] 이미 보냈나요?\n\n직접 전달·방문 수령·퀵·추가발송처럼 스토어에 송장번호를 넣지 않는 발송에만 누르세요.\n스토어 택배 주문은 송장번호를 넣으면 자동으로 완료됩니다.`)) return;
+  btn.disabled = true; btn.textContent = '저장 중…';
+  try{
+    if(undo){
+      const ks = s.isExtra ? [s.extraKey+'|D'] : [...new Set([...s.poids].map(i=>(sentMarks().ids.get(i)||{}).k).filter(Boolean))];
+      for(const k of ks) await saveMark(k, null);
+    }else{
+      const n = new Date(), at = dkey(n).slice(5).replace('-','.') + ' ' + n.toTimeString().slice(0,5);
+      const ids = [...(s.poids||[])], date = s.isExtra ? s.extraKey.split('|')[0] : (s.sheetDate || memoDateKey());
+      await saveMark(s.isExtra ? s.extraKey+'|D' : date+'|'+s.key+'|D|'+ids[0],
+        {date, name:s.name, recv:s.recv, addr:s.addr, memo:'직접 보냄 완료 '+at+(s.isExtra?'':' #'+ids.join(',')), products:[]});
+    }
+  }catch(e){ alert('저장하지 못했습니다. 연결을 확인하고 다시 눌러 주세요.\n('+e.message+')'); }
+  if(curDate) buildShops(); else runSearch($('#searchBox').value);
+}
 const trackOf = r => COLS.track ? String(r[COLS.track]||'').trim() : '';
 function shipState(r){
   if(!COLS.track) return '';
   if(trackOf(r)) return 'S';
+  if(sentMarks().ids.has(poidOf(r))) return 'D';
   const how = COLS.how ? String(r[COLS.how]||'').trim() : '';
   return (!how || /택배/.test(how)) ? 'P' : 'N';
 }
 const shipKey = r => addrKey(r) + '\u0001' + shipState(r);
-const isDone = s => s.isExtra ? false : s.ship === 'S';
+const isDone = s => s.isExtra ? !!sentInfo(s) : s.ship === 'S' || s.ship === 'D';
 /* 샵 배열이 만들어진 뒤: 같은 날 먼저 발송된 장이 있는 '포장 대기' 장을 추가 주문분으로 표시 */
 function markShip(){
   shops.forEach(s=>{
     s.done = isDone(s); s.addOn = null; s.memoOff = false;
-    if(s.isExtra || s.ship !== 'P') return;
-    const sib = shops.filter(x=>x !== s && !x.isExtra && x.ship === 'S' && x.key === s.key && (x.sheetDate||'') === (s.sheetDate||''));
+    if(s.isExtra || s.done) return;
+    const sib = shops.filter(x=>x !== s && !x.isExtra && (x.ship === 'D' || (x.ship === 'S' && s.ship === 'P')) && x.key === s.key && (x.sheetDate||'') === (s.sheetDate||''));
     if(!sib.length) return;
     s.addOn = {tracks: sib.flatMap(x=>[...x.tracks]), courier: (sib.find(x=>x.courier)||{}).courier || '',
                qty: sib.reduce((a,x)=>a + x.items.reduce((p,q)=>p+q.qty,0), 0)};
@@ -1213,11 +1268,17 @@ function markShip(){
 }
 const shipMix = () => shops.some(s=>s.done) && shops.some(s=>!s.done);
 const trackTxt = (courier, tracks) => (courier ? courier+' ' : '') + tracks.join(' · ');
-const SHIP_TAG = s => s.isExtra ? '' :
+const allSent = () => !!curDate && shops.length > 0 && shops.every(s=>s.done);
+const askAllSent = what => !allSent() || confirm(`이 날짜는 ${shops.length}장이 모두 발송 완료되었습니다.\n그래도 ${what} 할까요?\n\n이미 보낸 샵이 전부 다시 나옵니다.`);
+const SENT_BTN = (s, t) => (s.isExtra || (s.poids && s.poids.size)) ? ` <button class="sentBtn" data-i="${shops.indexOf(s)}">${t}</button>` : '';
+const SHIP_TAG = s =>
   s.ship === 'S' ? `<div class="shChk ok">✅ 발송 완료 · 송장 ${esc(trackTxt(s.courier, [...s.tracks]))} — 다시 포장하지 마세요 (본사 화면 전용)</div>` :
-  s.ship === 'P' ? `<div class="shChk wait">📦 포장 대기 · 스마트스토어에 송장번호가 아직 없습니다 (본사 화면 전용)</div>` : '';
+  s.done ? `<div class="shChk ok">✅ 직접 보냄 완료 · ${esc((sentInfo(s)||{}).at||'')} — 다시 포장하지 마세요 (본사 화면 전용)${SENT_BTN(s,'완료 취소')}</div>` :
+  s.isExtra ? `<div class="shChk wait">📦 추가발송 · 송장번호가 없어 보낸 뒤 직접 표시해야 합니다 (본사 화면 전용)${SENT_BTN(s,'직접 보냄 완료')}</div>` :
+  s.ship === 'P' ? `<div class="shChk wait">📦 포장 대기 · 스마트스토어에 송장번호가 아직 없습니다 (본사 화면 전용)${SENT_BTN(s,'직접 보냄 완료')}</div>` :
+  s.ship === 'N' ? `<div class="shChk wait">📦 직접 전달·방문 수령 · 보낸 뒤 직접 표시해야 합니다 (본사 화면 전용)${SENT_BTN(s,'직접 보냄 완료')}</div>` : '';
 const ADD_NOTICE = s => !s.addOn ? '' : `<div class="addNotice"><span class="mk">추가 주문 발송</span>
-  같은 날 먼저 보내드린 택배(송장 ${esc(trackTxt(s.addOn.courier, s.addOn.tracks))})와 <b>별도 상자</b>입니다. 이 명세서에는 <b>추가 주문하신 품목만</b> 들어 있습니다.</div>`;
+  같은 날 먼저 보내드린 ${s.addOn.tracks.length?`택배(송장 ${esc(trackTxt(s.addOn.courier, s.addOn.tracks))})와`:'제품과'} <b>별도 상자</b>입니다. 이 명세서에는 <b>추가 주문하신 품목만</b> 들어 있습니다.</div>`;
 
 function buildShops(){
   const isUn = curDate === UNSHIPPED;   // '미발송' 선택: 발송일이 비어있는 주문들
@@ -1311,8 +1372,9 @@ function buildHistAndSvc(baseKey){
 function accumShopRow(map, mapKey, r){
   if(!map.has(mapKey)) map.set(mapKey,{key: addrKey(r), name:null, recv:r[COLS.recv]||'', addr:r[COLS.addr]||'',
     msgs:new Set(), orders:new Set(), items:new Map(), include:true, sid:'', phone:'',
-    ship: shipState(r), tracks:new Set(), courier:''});
+    ship: shipState(r), tracks:new Set(), courier:'', poids:new Set()});
   const s = map.get(mapKey);
+  if(poidOf(r)) s.poids.add(poidOf(r));
   { const tn = trackOf(r); if(tn){ s.tracks.add(tn); if(!s.courier && COLS.courier) s.courier = String(r[COLS.courier]||'').trim(); } }
   if(!s.phone && r[COLS.phone]) s.phone = String(r[COLS.phone]).trim();   // 명세서에 표기할 수취인 연락처
   if(isYeRow(r)) s.yePromo = true;         // 🎄 연말 프로모션 주문이 들어 있는 명세서
@@ -1430,7 +1492,8 @@ function runSearch(qRaw){
 function createExtraShipment(){
   const s0 = shops[0]; if(!s0) return;
   const today = dkey(new Date());
-  const key = today + '|' + s0.key + '|X';
+  let key = today + '|' + s0.key + '|X';
+  for(let n=2; sentMarks().extra.has(key); n++) key = today + '|' + s0.key + '|X' + n;   // 이미 보낸 추가발송은 건드리지 않고 새 장으로
   if(!MEMOS[key])
     MEMOS[key] = {date:today, name:s0.name, recv:s0.recv, addr:s0.addr, memo:'', products:[], qty:{}, type:'extra'};
   PENDING_EXTRA[key] = MEMOS[key];      // 저장 전까지 새로고침에 지워지지 않게
@@ -1453,8 +1516,9 @@ function renderShopList(){
   const nWait = shops.filter(s=>!s.done).length;
   box.innerHTML = shops.map((s,i)=>{
     const hd = !mix ? '' : i === 0 ? `<div class="shHead wait">📦 포장할 것 <b>${nWait}</b></div>`
-             : (s.done && !shops[i-1].done) ? `<div class="shHead ok">✅ 발송 완료 <b>${shops.length - nWait}</b> <small>송장 입력됨</small></div>` : '';
-    const sd = s.isExtra ? '' : s.ship === 'S' ? `<span class="shDot ok" title="발송 완료 · 송장 ${esc(trackTxt(s.courier, [...s.tracks]))}">✅</span> `
+             : (s.done && !shops[i-1].done) ? `<div class="shHead ok">✅ 발송 완료 <b>${shops.length - nWait}</b> <small>송장 입력 · 직접 보냄</small></div>` : '';
+    const sd = s.done && s.ship !== 'S' ? `<span class="shDot ok" title="직접 보냄 완료 ${esc((sentInfo(s)||{}).at||'')}">✅</span> `
+             : s.isExtra ? '' : s.ship === 'S' ? `<span class="shDot ok" title="발송 완료 · 송장 ${esc(trackTxt(s.courier, [...s.tracks]))}">✅</span> `
              : s.addOn ? `<span class="shDot add" title="같은 날 먼저 발송된 건이 있는 추가 주문">추가 주문</span> ` : '';
     const q = s.items.reduce((a,b)=>a+b.qty,0);
     const dp = s.sheetDate ? `<span class="qty">${s.sheetDate.slice(5).replace('-','.')}</span> ` : '';
@@ -2271,9 +2335,12 @@ function autofitSheets(){
   }); } finally { document.body.classList.remove('measuring'); }
 }
 
+$('#stage').addEventListener('click', e=>{ const b = e.target.closest('.sentBtn'); if(b) toggleSent(+b.dataset.i, b); });
+
 /* ══════════════ 인쇄 ══════════════ */
 $('#printBtn').onclick = ()=>{
   // 포장할 것과 발송 완료가 섞여 있으면 포장할 것만 인쇄 (보낸 명세서를 다시 뽑아 또 포장하지 않게)
+  if(!askAllSent('전체 인쇄를')) return;
   if(!(curDate && shipMix())){ window.print(); return; }
   document.body.classList.add('printWait');
   const cleanup = ()=>{ document.body.classList.remove('printWait'); window.removeEventListener('afterprint', cleanup); };
@@ -2336,14 +2403,14 @@ function cjRows(){
   const inc = new Map(shops.map(s=>[s.key, s.include]));
   const order = new Map(shops.map((s,i)=>[s.key, i]));
   // 포장할 것과 발송 완료가 섞여 있으면 이미 송장이 있는 행은 접수 파일에서 뺀다 (같은 곳 이중 접수 방지)
-  const skipSent = !isUn && shipMix();
-  cjSkipped = skipSent ? rows.filter(r=>trackOf(r)).length : 0;
-  const base = rows.filter(r=>inc.get(addrKey(r))!==false && !(skipSent && trackOf(r)))
+  const skipSent = shipMix();
+  cjSkipped = skipSent ? rows.filter(sentRow).length + shops.filter(s=>s.isExtra && s.done).length : 0;
+  const base = rows.filter(r=>inc.get(addrKey(r))!==false && !(skipSent && sentRow(r)))
              .sort((a,b)=>(order.get(addrKey(a))??999)-(order.get(addrKey(b))??999));
   // ➕ 추가발송 → CJ 접수용 합성 행 (1건 = 택배 1개)
   const H = cjHeaderMap();
   const put = (row,col,val)=>{ if(H[col]) row[H[col]] = val; };
-  shops.filter(s=>s.isExtra).forEach(s=>{
+  shops.filter(s=>s.isExtra && !(skipSent && s.done)).forEach(s=>{
     const e = MEMOS[s.extraKey]||{};
     const row = {};
     put(row,'수취인명', s.recv); put(row,'통합배송지', s.addr);
@@ -2358,11 +2425,12 @@ function cjRows(){
 }
 function openCj(){
   if(!curDate || !RAW.length) return;
+  if(!askAllSent('CJ 접수를')) return;
   const H = cjHeaderMap();
   cjCurrent = cjRows();
   const label = curDate===UNSHIPPED ? '미발송' : dfmt(curDate);
   $('#cjSub').textContent =
-    cjSkipped ? `${label} · ${cjCurrent.length}행 (포장할 것만 · 이미 송장이 있는 ${cjSkipped}행 제외)`
+    cjSkipped ? `${label} · ${cjCurrent.length}행 (포장할 것만 · 이미 보낸 ${cjSkipped}행 제외)`
               : `${label} · 샵 ${shops.length}곳 · ${cjCurrent.length}행 (해당 발송일 전체)`;
   $('#cjBody').innerHTML = '<table><thead><tr>'
     + CJ_COLS.map(c=>`<th>${c}</th>`).join('')
@@ -2421,6 +2489,7 @@ function downloadAllCsv(){
       g(r,'통합배송지'), g(r,'배송메세지'), g(r,'주문번호'), g(r,'상품주문번호'), '']);
   });
   Object.entries(MEMOS).forEach(([mk,m])=>{
+    if(isSentMark(mk)) return;               // 「직접 보냄 완료」 표시는 발송 내역이 아니다
     const ent = ENT.find('A:'+memoShopKey(mk, m));
     const merged = rep.get(ent) || m.name || '';
     const gubun = m.type==='extra' ? '추가발송' : '서비스';
