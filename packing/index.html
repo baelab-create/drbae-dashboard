@@ -349,7 +349,25 @@
   .yeChk{display:table; margin:1mm 0 2mm; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:800; line-height:1.5;}
   .yeChk.ok{background:#EEF2FF; color:#14239A; border:1.5px dashed #1630B5;}
   .yeChk.no{background:#FDECEA; color:#9B1C1C; border:1.5px dashed #C0261B;}
-  body.measuring .yeChk{display:none !important;}
+  body.measuring .yeChk, body.measuring .shChk{display:none !important;}
+  /* 📦 발송 상태 */
+  .shChk{display:table; margin:1mm 0 2mm; padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:800; line-height:1.5;}
+  .shChk.ok{background:#E9F6EE; color:#17603A; border:1.5px solid #2E9A62;}
+  .shChk.wait{background:#FFF4E5; color:#9A4A06; border:1.5px dashed #D9822B;}
+  .addNotice{margin-top:2.5mm; border:1.5px solid #D9822B; border-left:5px solid #B85C0A; border-radius:2.5mm; background:#FFF8EE;
+    padding:2.2mm 4mm; font-size:11.5px; line-height:1.6; color:#4A3210; font-weight:600;}
+  .addNotice .mk{display:block; font-size:10.5px; letter-spacing:.15em; font-weight:900; color:#B85C0A; margin-bottom:.5mm;}
+  .addNotice b{font-weight:900; color:#B85C0A;}
+  .sheet.fit2 .addNotice{font-size:10.5px; padding:1.6mm 3.5mm;}
+  .shHead{font-size:11.5px; font-weight:900; padding:7px 6px 3px; letter-spacing:.02em;}
+  .shHead.wait{color:#B85C0A;} .shHead.ok{color:#17603A; margin-top:8px; border-top:1px dashed #C9C2B6; padding-top:10px;}
+  .shHead small{font-weight:600; color:#8A8378; margin-left:4px;}
+  .shopRow.done .nm, .shopRow.done .qty{opacity:.5;}
+  .shopRow .shDot{flex:0 0 auto; font-size:11px;}
+  .shopRow .shDot.add{font-size:10px; font-weight:800; color:#fff; background:#D9822B; border-radius:4px; padding:1px 5px;}
+  @media screen{ .sheet.done{position:relative;}
+    .sheet.done::after{content:'발송 완료'; position:absolute; right:14mm; top:52mm; transform:rotate(-12deg); font-size:30px; font-weight:900;
+      letter-spacing:.2em; color:rgba(23,96,58,.32); border:4px solid rgba(23,96,58,.32); border-radius:10px; padding:4px 16px; pointer-events:none;} }
   .yeNotice{margin-top:4mm; border:1.5px solid #1630B5; border-left:5px solid #0B1A7A; border-radius:2.5mm; background:#F3F6FF;
     padding:3mm 4.5mm; font-size:12px; line-height:1.7; color:#1B2340; font-weight:600; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
   .yeNotice .mk{display:block; font-size:10.5px; letter-spacing:.15em; font-weight:900; color:#0B1A7A; margin-bottom:.8mm;}
@@ -582,8 +600,9 @@
     .sheet:last-child{page-break-after:auto;}
     body.printOne .sheet{display:none;}
     body.printOne .sheet.target{display:flex;}
+    body.printWait .sheet.done{display:none;}
     #cjOverlay{display:none !important;}
-    .mjBadge.warn, .mjBadge.hold, .mjBadge small, .mjCheck, .yeChk{display:none !important;}   /* 교육 기록 없음·확인 전 경고, 출고 점검표, 거래처ID·명부 표기는 본사 화면 전용 (고객이 받는 인쇄물 제외) */
+    .mjBadge.warn, .mjBadge.hold, .mjBadge small, .mjCheck, .yeChk, .shChk{display:none !important;}   /* 교육 기록 없음·확인 전 경고, 출고 점검표, 거래처ID·명부 표기는 본사 화면 전용 (고객이 받는 인쇄물 제외) */
   }
   @media (max-width:900px){
     #app{flex-direction:column;}
@@ -987,6 +1006,7 @@ function ingest(header, label){
       oid:   find('주문자ID') || find('주문자아이디'),
       sid:   find('거래처ID'),                        // 거래처 마스터 ID (collect_orders 가 채움)
       odate: find('주문일'),
+      track: find('송장번호'), how: find('배송방법'), courier: find('택배사'),   // 📦 발송 상태 판정용
       msg:   find('배송메세지') || find('배송메시지') || find('배송요청'),
       amt:   find('최종상품별총주문금액') || find('총주문금액') || find('주문금액'),
     };
@@ -1166,6 +1186,39 @@ const cleanProd = s => fixProductTypos(s)
   .replace(/\[필수\]\s*/g,'')
   .trim();
 
+/* ══════════════ 📦 발송 상태 (스마트스토어 송장번호 기준) ══════════════
+   같은 날 같은 샵이라도 '송장이 입력된 주문(발송 완료)'과 '아직 없는 주문(포장 대기)'은 명세서를 따로 만든다.
+   → 오전에 보낸 샵이 오후에 추가 주문을 해도 이미 보낸 품목과 섞이지 않는다 (같은 곳에 두 번 보내는 실수 방지, 2026-12-24).
+   S = 송장 있음 · P = 택배인데 송장 없음 · N = 직접전달·방문수령 등 송장이 없는 배송 */
+const trackOf = r => COLS.track ? String(r[COLS.track]||'').trim() : '';
+function shipState(r){
+  if(!COLS.track) return '';
+  if(trackOf(r)) return 'S';
+  const how = COLS.how ? String(r[COLS.how]||'').trim() : '';
+  return (!how || /택배/.test(how)) ? 'P' : 'N';
+}
+const shipKey = r => addrKey(r) + '\u0001' + shipState(r);
+const isDone = s => s.isExtra ? false : s.ship === 'S';
+/* 샵 배열이 만들어진 뒤: 같은 날 먼저 발송된 장이 있는 '포장 대기' 장을 추가 주문분으로 표시 */
+function markShip(){
+  shops.forEach(s=>{
+    s.done = isDone(s); s.addOn = null; s.memoOff = false;
+    if(s.isExtra || s.ship !== 'P') return;
+    const sib = shops.filter(x=>x !== s && !x.isExtra && x.ship === 'S' && x.key === s.key && (x.sheetDate||'') === (s.sheetDate||''));
+    if(!sib.length) return;
+    s.addOn = {tracks: sib.flatMap(x=>[...x.tracks]), courier: (sib.find(x=>x.courier)||{}).courier || '',
+               qty: sib.reduce((a,x)=>a + x.items.reduce((p,q)=>p+q.qty,0), 0)};
+    s.memoOff = true;   // 서비스·메모는 먼저 발송된 장에만 (서비스를 두 번 넣지 않게)
+  });
+}
+const shipMix = () => shops.some(s=>s.done) && shops.some(s=>!s.done);
+const trackTxt = (courier, tracks) => (courier ? courier+' ' : '') + tracks.join(' · ');
+const SHIP_TAG = s => s.isExtra ? '' :
+  s.ship === 'S' ? `<div class="shChk ok">✅ 발송 완료 · 송장 ${esc(trackTxt(s.courier, [...s.tracks]))} — 다시 포장하지 마세요 (본사 화면 전용)</div>` :
+  s.ship === 'P' ? `<div class="shChk wait">📦 포장 대기 · 스마트스토어에 송장번호가 아직 없습니다 (본사 화면 전용)</div>` : '';
+const ADD_NOTICE = s => !s.addOn ? '' : `<div class="addNotice"><span class="mk">추가 주문 발송</span>
+  같은 날 먼저 보내드린 택배(송장 ${esc(trackTxt(s.addOn.courier, s.addOn.tracks))})와 <b>별도 상자</b>입니다. 이 명세서에는 <b>추가 주문하신 품목만</b> 들어 있습니다.</div>`;
+
 function buildShops(){
   const isUn = curDate === UNSHIPPED;   // '미발송' 선택: 발송일이 비어있는 주문들
   const rows = RAW.filter(r=>{
@@ -1178,7 +1231,7 @@ function buildShops(){
   const {histMap, svcByEnt, startKey} = buildHistAndSvc(baseKey);
 
   const map = new Map();
-  rows.forEach(r=>accumShopRow(map, addrKey(r), r));
+  rows.forEach(r=>accumShopRow(map, shipKey(r), r));
 
   // ➕ 이 날짜의 추가발송(주문 외) 명세서
   const extraSheets = (curDate===UNSHIPPED) ? [] :
@@ -1190,7 +1243,10 @@ function buildShops(){
            svcMonths: svcByEnt.get(ENT.find('A:'+s.key))||null}))
           .concat(extraSheets)
           // 최신 주문이 위(1페이지), 먼저 들어온 주문이 아래 — 어제 발송분과 밤사이 신규 주문 구분용
-          .sort((a,b)=> String(b.lastOrd||'').localeCompare(String(a.lastOrd||''))
+          ;
+  markShip();
+  // 포장할 것이 위, 발송 완료가 아래. 그 안에서는 최신 주문이 위
+  shops.sort((a,b)=> (a.done - b.done) || String(b.lastOrd||'').localeCompare(String(a.lastOrd||''))
                         || a.name.localeCompare(b.name,'ko'));
   renderShopList();
   renderSheets();
@@ -1254,8 +1310,10 @@ function buildHistAndSvc(baseKey){
 /* ── 공용: 행 1개를 샵 객체에 누적 (mapKey는 호출자 정의 — 검색 모드는 날짜|주소) ── */
 function accumShopRow(map, mapKey, r){
   if(!map.has(mapKey)) map.set(mapKey,{key: addrKey(r), name:null, recv:r[COLS.recv]||'', addr:r[COLS.addr]||'',
-    msgs:new Set(), orders:new Set(), items:new Map(), include:true, sid:'', phone:''});
+    msgs:new Set(), orders:new Set(), items:new Map(), include:true, sid:'', phone:'',
+    ship: shipState(r), tracks:new Set(), courier:''});
   const s = map.get(mapKey);
+  { const tn = trackOf(r); if(tn){ s.tracks.add(tn); if(!s.courier && COLS.courier) s.courier = String(r[COLS.courier]||'').trim(); } }
   if(!s.phone && r[COLS.phone]) s.phone = String(r[COLS.phone]).trim();   // 명세서에 표기할 수취인 연락처
   if(isYeRow(r)) s.yePromo = true;         // 🎄 연말 프로모션 주문이 들어 있는 명세서
   s.consumer = isConsumerRow(r);           // 개인 구매: 거래처ID·샵 이름을 쓰지 않고 받는 분 이름으로 표시
@@ -1346,8 +1404,8 @@ function runSearch(qRaw){
   rows.forEach(r=>{
     const d = groupDate(r);
     const dk = d ? dkey(d) : today;
-    accumShopRow(map, dk + '|' + addrKey(r), r);   // 발송 기준일 1일 = 명세서 1장
-    map.get(dk + '|' + addrKey(r)).sheetDate = dk;
+    accumShopRow(map, dk + '|' + shipKey(r), r);   // 발송 기준일 1일 = 명세서 1장 (발송 완료·포장 대기는 따로)
+    map.get(dk + '|' + shipKey(r)).sheetDate = dk;
   });
   // 매칭 엔티티의 추가발송 이력도 시트로 포함
   const extraSheets = Object.entries(MEMOS)
@@ -1360,6 +1418,7 @@ function runSearch(qRaw){
     .concat(extraSheets)
     .sort((a,b)=> b.sheetDate.localeCompare(a.sheetDate)
                   || String(b.lastOrd||'').localeCompare(String(a.lastOrd||'')));
+  markShip();
   renderShopList();
   renderSheets();
   $('#cjBtn').disabled = true;   // CJ 접수 파일은 날짜 선택 모드 전용
@@ -1390,20 +1449,27 @@ function renderShopList(){
   // 모든 샵을 항상 전체 인쇄 대상에 포함 (단순화 — 체크박스 없음)
   const box = $('#shopList');
   yeCount();
+  const mix = !!curDate && shipMix();
+  const nWait = shops.filter(s=>!s.done).length;
   box.innerHTML = shops.map((s,i)=>{
+    const hd = !mix ? '' : i === 0 ? `<div class="shHead wait">📦 포장할 것 <b>${nWait}</b></div>`
+             : (s.done && !shops[i-1].done) ? `<div class="shHead ok">✅ 발송 완료 <b>${shops.length - nWait}</b> <small>송장 입력됨</small></div>` : '';
+    const sd = s.isExtra ? '' : s.ship === 'S' ? `<span class="shDot ok" title="발송 완료 · 송장 ${esc(trackTxt(s.courier, [...s.tracks]))}">✅</span> `
+             : s.addOn ? `<span class="shDot add" title="같은 날 먼저 발송된 건이 있는 추가 주문">추가 주문</span> ` : '';
     const q = s.items.reduce((a,b)=>a+b.qty,0);
     const dp = s.sheetDate ? `<span class="qty">${s.sheetDate.slice(5).replace('-','.')}</span> ` : '';
     const xb = s.isExtra ? '<span style="color:#C24A08;font-weight:800">➕</span> ' : '';
     const rv = mjRuleOf(s), ue = hasMJOf(s) ? mjEduState(s) : '수료';
     const lv = (rv && rv.lv === 'crit') || ue === '없음' ? 'crit' : ((rv && rv.lv === 'warn') || ue === '확인 전') ? 'warn' : '';
     const rb = lv ? `<span class="ruleDot ${lv}" title="${ue==='없음'?'교육 기록 없음 — MJ 취소 대상 / ':ue==='확인 전'?'교육 확인 전 — MJ 발송 보류 / ':''}${rv?`이번 발송 마이크로젝션 ${rv.mj}박스 · 스킨부스터 ${rv.sb}박스 / 최근 90일(이번 발송 포함) 마이크로젝션 ${rv.mj90}박스 · 스킨부스터 ${rv.sb90}박스`:''}">${lv==='crit'?'⛔':'⚠'}</span>` : '';
-    return `<div class="shopRow">${rb}
-      ${dp}${xb}${s.consumer?'<span class="csDot">개인</span> ':''}${s.yePromo?(ye26(s)?'<span class="yeDot" title="연말 프로모션 · 2026년 주문 '+ye26(s)+'건">❄</span> ':yeOk(s)?'<span class="yeDot" title="연말 프로모션 · 본사 확인 완료">❄</span> ':'<span class="yeDot no" title="연말 프로모션 · 2026년 주문 내역 없음">❄ 26년 주문 없음</span> '):''}<span class="nm" title="${s.name}">${s.name}</span>
+    return `${hd}<div class="shopRow${s.done?' done':''}">${rb}
+      ${dp}${xb}${sd}${s.consumer?'<span class="csDot">개인</span> ':''}${s.yePromo?(ye26(s)?'<span class="yeDot" title="연말 프로모션 · 2026년 주문 '+ye26(s)+'건">❄</span> ':yeOk(s)?'<span class="yeDot" title="연말 프로모션 · 본사 확인 완료">❄</span> ':'<span class="yeDot no" title="연말 프로모션 · 2026년 주문 내역 없음">❄ 26년 주문 없음</span> '):''}<span class="nm" title="${s.name}">${s.name}</span>
       <span class="qty">${q}개</span>
       <button data-p="${i}">인쇄</button></div>`;
   }).join('');
   box.querySelectorAll('button').forEach(b=>b.onclick=()=>printOne(+b.dataset.p));
   $('#printBtn').disabled = !shops.length;
+  $('#printBtn').textContent = mix ? `🖨 포장할 ${nWait}장 인쇄 (A4)` : '🖨 전체 인쇄 (A4)';
   $('#cjBtn').disabled = !shops.length;
 
   // ── 서비스·메모 입력 UI (샵 선택 유지) ──
@@ -1412,7 +1478,7 @@ function renderShopList(){
   else{
     mw.style.display='block'; mt.style.display='block';
     const sel = $('#memoShop');
-    sel.innerHTML = shops.map((s,i)=>`<option value="${i}">${s.isExtra?'➕ ':''}${s.consumer?'[개인] ':''}${esc(s.name)}</option>`).join('');
+    sel.innerHTML = shops.map((s,i)=>`<option value="${i}">${s.isExtra?'➕ ':''}${s.done&&mix?'✅ ':''}${s.addOn?'[추가 주문] ':''}${s.consumer?'[개인] ':''}${esc(s.name)}</option>`).join('');
     // 목록이 재정렬돼도 같은 샵이 계속 선택되도록 샵 키로 복원 (인덱스 밀림 방지)
     const idx = memoSelKey ? shops.findIndex(s=>s.key===memoSelKey) : -1;
     sel.value = String(idx >= 0 ? idx : 0);
@@ -2013,6 +2079,7 @@ function MEMO_BOX(s){
           const e = MEMOS[s.extraKey];
           return (e && e.memo) ? `<div class="memoBox"><span class="mk">추가 발송 사유</span>${esc(e.memo)}</div>` : '';
         }
+        if(s.memoOff) return '';   // 추가 주문 장: 서비스·메모는 먼저 발송된 장에만
         const mk2 = memoKeyFor(s.key, s.sheetDate); const e = mk2 ? MEMOS[mk2] : null;
         if(!e || (!(e.products&&e.products.length) && !e.memo)) return '';
         const pchips = (e.products||[]).map(c=>
@@ -2082,8 +2149,9 @@ function consumerSheet(s, idx, endKey){
   const lk = CS_LOOK[(s.items.find(it=>CS_LOOK[it.sku])||{}).sku];
   let hist = HIST_BOX(s, endKey, '월별 주문 내역');
   for(const c in CS_LOOK) hist = hist.split(SKU_COLOR[c]).join(CS_LOOK[c].color);   // 차트 색도 명세서 톤에 맞춘다
-  return `<div class="sheet cs" data-idx="${idx}">
+  return `<div class="sheet cs${s.done?' done':''}" data-idx="${idx}">
       <div class="csTop"><div class="csTopIn">
+      ${SHIP_TAG(s)}
       <div class="sh-band">
         <img class="logo-img" src="drbae_logo.png" alt="Dr.BAE — Nature-Inspired Derma Technology">
         <div class="doc"><div class="t${s.isExtra?' extra':''}">${s.isExtra?'추가 발송':'발송 명세서'}</div><span class="csTag">개인용 발송</span><div class="d">${sheetDateText(s)}</div></div>
@@ -2138,7 +2206,7 @@ function renderSheets(){
         <td class="r pamt">${it.amt==null?'—':won(it.amt)}</td></tr>${KIT_ROWS(it)}`;
     }).join('');
     const msg = [...s.msgs].filter(Boolean).join(' / ');
-    return `<div class="sheet${mbOf(s)?' mb':''}${s.yePromo?' ye':''}" data-idx="${idx}">
+    return `<div class="sheet${mbOf(s)?' mb':''}${s.yePromo?' ye':''}${s.done?' done':''}" data-idx="${idx}">
       <div class="sh-band">
         <img class="logo-img" src="drbae_logo.png" alt="Dr.BAE — Nature-Inspired Derma Technology">
         <div class="doc"><div class="t${s.isExtra?' extra':''}">${s.isExtra?'추가 발송':'발송 명세서'}</div><div class="d">${sheetDateText(s)}</div></div>
@@ -2151,11 +2219,13 @@ function renderSheets(){
         ${MJ_RULE_BADGE(s)}
         ${MJ_CHECK(s)}
         ${YE_CHECK(s)}
+        ${SHIP_TAG(s)}
         <table class="meta">
           <tr><td class="k">수취인</td><td>${esc(s.recv)}${s.phone?`<span class="ph"><i>연락처</i>${esc(s.phone)}</span>`:''}</td></tr>
           <tr><td class="k">배송지</td><td>${esc(s.addr)}</td></tr>
         </table>
         ${msg?`<div class="msgBox"><span class="mk">배송 요청사항</span>${esc(msg)}</div>`:''}
+        ${ADD_NOTICE(s)}
       </div>
       <table class="items">
         <thead><tr><th>품목</th><th class="c">수량</th><th class="r">주문금액</th></tr></thead>
@@ -2202,7 +2272,14 @@ function autofitSheets(){
 }
 
 /* ══════════════ 인쇄 ══════════════ */
-$('#printBtn').onclick = ()=>window.print();
+$('#printBtn').onclick = ()=>{
+  // 포장할 것과 발송 완료가 섞여 있으면 포장할 것만 인쇄 (보낸 명세서를 다시 뽑아 또 포장하지 않게)
+  if(!(curDate && shipMix())){ window.print(); return; }
+  document.body.classList.add('printWait');
+  const cleanup = ()=>{ document.body.classList.remove('printWait'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+};
 function printOne(shopIdx){
   // include 목록 내 위치 찾기 (미포함 샵이면 임시 포함)
   const s = shops[shopIdx];
@@ -2227,6 +2304,7 @@ const CJ_COLS = ['상품주문번호','주문번호','배송방법','택배사',
                  '수취인명','수취인연락처1','상품명','옵션정보','수량','통합배송지','배송메세지'];
 // 숫자로 쓰면 엑셀에서 지수표기·앞자리 0 소실이 생기는 컬럼 → 텍스트로 강제
 const CJ_TEXT_COLS = new Set(['상품주문번호','주문번호','송장번호','수취인연락처1']);
+let cjSkipped = 0;       // 발송 완료라 접수 파일에서 뺀 행 수
 let cjCurrent = [];   // 미리보기 중인 행 (다운로드용)
 
 function cjHeaderMap(){
@@ -2257,7 +2335,10 @@ function cjRows(){
   });
   const inc = new Map(shops.map(s=>[s.key, s.include]));
   const order = new Map(shops.map((s,i)=>[s.key, i]));
-  const base = rows.filter(r=>inc.get(addrKey(r))!==false)
+  // 포장할 것과 발송 완료가 섞여 있으면 이미 송장이 있는 행은 접수 파일에서 뺀다 (같은 곳 이중 접수 방지)
+  const skipSent = !isUn && shipMix();
+  cjSkipped = skipSent ? rows.filter(r=>trackOf(r)).length : 0;
+  const base = rows.filter(r=>inc.get(addrKey(r))!==false && !(skipSent && trackOf(r)))
              .sort((a,b)=>(order.get(addrKey(a))??999)-(order.get(addrKey(b))??999));
   // ➕ 추가발송 → CJ 접수용 합성 행 (1건 = 택배 1개)
   const H = cjHeaderMap();
@@ -2281,7 +2362,8 @@ function openCj(){
   cjCurrent = cjRows();
   const label = curDate===UNSHIPPED ? '미발송' : dfmt(curDate);
   $('#cjSub').textContent =
-    `${label} · 샵 ${shops.length}곳 · ${cjCurrent.length}행 (해당 발송일 전체)`;
+    cjSkipped ? `${label} · ${cjCurrent.length}행 (포장할 것만 · 이미 송장이 있는 ${cjSkipped}행 제외)`
+              : `${label} · 샵 ${shops.length}곳 · ${cjCurrent.length}행 (해당 발송일 전체)`;
   $('#cjBody').innerHTML = '<table><thead><tr>'
     + CJ_COLS.map(c=>`<th>${c}</th>`).join('')
     + '</tr></thead><tbody>'
