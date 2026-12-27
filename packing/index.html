@@ -380,9 +380,14 @@
   .shopRow.done .nm, .shopRow.done .qty{opacity:.5;}
   .shopRow .shDot{flex:0 0 auto; font-size:11px;}
   .shopRow .shDot.add{font-size:10px; font-weight:800; color:#fff; background:#D9822B; border-radius:4px; padding:1px 5px;}
-  @media screen{ .sheet.done{position:relative;}
-    .sheet.done::after{content:'발송 완료'; position:absolute; right:14mm; top:52mm; transform:rotate(-12deg); font-size:30px; font-weight:900;
-      letter-spacing:.2em; color:rgba(23,96,58,.32); border:4px solid rgba(23,96,58,.32); border-radius:10px; padding:4px 16px; pointer-events:none;} }
+  /* 빨간 스탬프 (화면 전용) — 인쇄하면 '인쇄 완료', 발송이 확인되면 '발송 완료'로 바뀐다 (2026-12-27) */
+  @media screen{ .sheet.done, .sheet.printed, .sheet.reprint{position:relative;}
+    .sheet.done::after, .sheet.printed::after, .sheet.reprint::after{content:'인쇄 완료'; position:absolute; z-index:5; right:14mm; top:37mm; transform:rotate(-12deg);
+      font-size:38px; line-height:1.25; font-weight:900; letter-spacing:.12em; text-indent:.12em; color:rgba(205,20,20,.88); border:5px double rgba(205,20,20,.88); border-width:7px;
+      border-radius:12px; padding:5px 18px; pointer-events:none;}
+    .sheet.reprint::after{content:'재인쇄 필요'; border-style:dashed; border-width:4px;}
+    .sheet.done::after{content:'발송 완료';}
+    #stage .sheet.cs::after{top:44mm;} }
   .yeNotice{margin-top:4mm; border:1.5px solid #1630B5; border-left:5px solid #0B1A7A; border-radius:2.5mm; background:#F3F6FF;
     padding:3mm 4.5mm; font-size:12px; line-height:1.7; color:#1B2340; font-weight:600; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
   .yeNotice .mk{display:block; font-size:10.5px; letter-spacing:.15em; font-weight:900; color:#0B1A7A; margin-bottom:.8mm;}
@@ -1250,6 +1255,7 @@ const PRINT_TAG = s => { const p = prnInfo(s); if(!p) return '';
   const b = ` <button class="prnBtn" data-i="${shops.indexOf(s)}">표시 지우기</button>`;
   return p.chg ? `<div class="shChk prn chg">🖨 인쇄(${esc(p.at)}) 후 주문·서비스·메모가 바뀌었습니다 — 다시 인쇄해 주세요 (본사 화면 전용)${b}</div>`
                : `<div class="shChk prn">🖨 인쇄함 · ${esc(p.at)}${p.n>1?` · ${p.n}번째`:''} (본사 화면 전용)${b}</div>`; };
+const STAMP = s => { if(s.done) return ' done'; const p = prnInfo(s); return !p ? '' : p.chg ? ' reprint' : ' printed'; };
 const PRINT_BTN = (s, i) => { const p = prnInfo(s);      // 목록의 [인쇄] 버튼 자체가 표시 — 이름 칸을 줄이지 않게
   return !p ? `<button data-p="${i}">인쇄</button>` : p.chg
     ? `<button data-p="${i}" class="prd chg" title="${esc(p.at)} 인쇄 후 내용이 바뀜 — 다시 인쇄해 주세요">재인쇄</button>`
@@ -2322,7 +2328,7 @@ function consumerSheet(s, idx, endKey){
   const lk = CS_LOOK[(s.items.find(it=>CS_LOOK[it.sku])||{}).sku];
   let hist = HIST_BOX(s, endKey, '월별 주문 내역');
   for(const c in CS_LOOK) hist = hist.split(SKU_COLOR[c]).join(CS_LOOK[c].color);   // 차트 색도 명세서 톤에 맞춘다
-  return `<div class="sheet cs${s.done?' done':''}" data-idx="${idx}">
+  return `<div class="sheet cs${STAMP(s)}" data-idx="${idx}">
       <div class="csTop"><div class="csTopIn">
       ${SHIP_TAG(s)}${PRINT_TAG(s)}
       <div class="sh-band">
@@ -2379,7 +2385,7 @@ function renderSheets(){
         <td class="r pamt">${it.amt==null?'—':won(it.amt)}</td></tr>${KIT_ROWS(it)}`;
     }).join('');
     const msg = [...s.msgs].filter(Boolean).join(' / ');
-    return `<div class="sheet${mbOf(s)?' mb':''}${s.yePromo?' ye':''}${s.done?' done':''}" data-idx="${idx}">
+    return `<div class="sheet${mbOf(s)?' mb':''}${s.yePromo?' ye':''}${STAMP(s)}" data-idx="${idx}">
       <div class="sh-band">
         <img class="logo-img" src="drbae_logo.png" alt="Dr.BAE — Nature-Inspired Derma Technology">
         <div class="doc"><div class="t${s.isExtra?' extra':''}">${s.isExtra?'추가 발송':'발송 명세서'}</div><div class="d">${sheetDateText(s)}</div></div>
