@@ -362,6 +362,18 @@
   .sentBtn{margin-left:8px; padding:4px 11px; border:0; border-radius:7px; background:#17603A; color:#fff; font:800 11.5px/1.4 inherit; font-family:inherit; cursor:pointer;}
   .shChk.ok .sentBtn{background:#fff; color:#5A554E; border:1px solid #C9C2B6;}
   .sentBtn:disabled{opacity:.6;}
+  /* 🖨 인쇄 표시 */
+  .shChk.prn{background:#EAF1FC; color:#1F3F7A; border:1.5px solid #6C93D1;}
+  .shChk.prn.chg{background:#FDECEA; color:#9B1C1C; border:1.5px dashed #C0261B;}
+  .shChk.prn .prnBtn{margin-left:8px; padding:4px 11px; border:1px solid #C9C2B6; border-radius:7px; background:#fff; color:#5A554E; font-size:11.5px; font-weight:800; font-family:inherit; cursor:pointer;}
+  .shChk.prn .prnBtn:disabled{opacity:.6;}
+  #shopList .shopRow button.prd{background:#2F5FB3; color:#fff; border-color:#2F5FB3; font-weight:800;}
+  #shopList .shopRow button.prd.chg{background:#C0261B; border-color:#C0261B;}
+  #prnToast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%); z-index:9998; display:none; align-items:center; gap:12px; background:#1F3F7A; color:#fff;
+    font-size:13.5px; font-weight:700; padding:11px 18px; border-radius:12px; box-shadow:0 8px 26px rgba(0,0,0,.28);}
+  #prnToast.bad{background:#9B1C1C;}
+  #prnToast button{border:0; border-radius:8px; background:#fff; color:#1F3F7A; font-size:12.5px; font-weight:800; font-family:inherit; padding:6px 12px; cursor:pointer;}
+  @media print{ #prnToast{display:none !important;} }
   .shHead{font-size:11.5px; font-weight:900; padding:7px 6px 3px; letter-spacing:.02em;}
   .shHead.wait{color:#B85C0A;} .shHead.ok{color:#17603A; margin-top:8px; border-top:1px dashed #C9C2B6; padding-top:10px;}
   .shHead small{font-weight:600; color:#8A8378; margin-left:4px;}
@@ -1196,21 +1208,118 @@ const cleanProd = s => fixProductTypos(s)
    D 표시는 메모 저장소에 별도 항목(키 끝이 |D 또는 |D|번호)으로 둔다 → 포장 PC·대시보드가 그대로 동기화하고 서버는 고칠 필요가 없다.
    샵이 아니라 상품주문번호 단위로 기록한다 — 같은 날 나중에 들어온 추가 주문까지 완료로 묻히지 않게 (2026-12-25). */
 const isSentMark = k => /\|D(\|[^|]*)?$/.test(k);
-let SENT = {src:null, n:-1, ids:new Map(), extra:new Map()};
+/* 🖨 인쇄 표시 (2026-12-27) — 「직접 보냄 완료」와 같은 저장소에 키 끝 |P|상품주문번호(추가발송은 |P)로 둔다.
+   인쇄한 때의 내용(주문 묶음·서비스·메모)을 짧은 값(~sig)으로 같이 적어, 인쇄 뒤 주문이 더 들어오거나 메모를 고치면 '다시 인쇄'로 바뀐다. */
+const isPrintMark = k => /\|P(\|[^|]*)?$/.test(k);
+let SENT = {src:null, n:-1, ids:new Map(), extra:new Map(), prn:new Map()};
 function sentMarks(){
   const keys = Object.keys(MEMOS);
   if(SENT.src === MEMOS && SENT.n === keys.length) return SENT;
-  SENT = {src:MEMOS, n:keys.length, ids:new Map(), extra:new Map()};
+  SENT = {src:MEMOS, n:keys.length, ids:new Map(), extra:new Map(), prn:new Map()};
   keys.filter(isSentMark).forEach(k=>{
     const t = String(MEMOS[k].memo||''), at = (/완료 (\S+ \S+)/.exec(t)||[])[1] || '';
     if(k.endsWith('|D')) SENT.extra.set(k.slice(0,-2), {k, at});
     else (t.split('#')[1]||'').split(',').filter(Boolean).forEach(id=>SENT.ids.set(id.trim(), {k, at}));
+  });
+  keys.filter(isPrintMark).forEach(k=>{
+    const e = MEMOS[k], t = String(e.memo||''), m = /인쇄 (\S+ \S+) x(\d+) ~(\S+)/.exec(t); if(!m) return;
+    const v = {k, at:m[1], n:+m[2], sig:m[3], ord:String(e.date||'').slice(0,4)+m[1]};
+    const ids = k.endsWith('|P') ? ['X:'+k.slice(0,-2)] : (t.split('#')[1]||'').split(',').map(x=>x.trim()).filter(Boolean);
+    ids.forEach(id=>{ if(!SENT.prn.has(id)) SENT.prn.set(id, []); SENT.prn.get(id).push(v); });
   });
   return SENT;
 }
 const poidOf = r => COLS.poid ? String(r[COLS.poid]||'').trim() : '';
 const sentRow = r => { const v = shipState(r); return v === 'S' || v === 'D'; };
 const sentInfo = s => s.isExtra ? sentMarks().extra.get(s.extraKey) : [...(s.poids||[])].map(i=>sentMarks().ids.get(i)).find(Boolean);
+/* ── 인쇄 표시 ── */
+const prnIds = s => s.isExtra ? ['X:'+s.extraKey] : [...(s.poids||[])].sort();
+function prnSig(s){           // 종이에 찍힌 내용이 그대로인지 비교하는 값
+  const e = s.memoOff ? {} : memoEntry(s), ps = [...(e.products||[])].sort();
+  const src = JSON.stringify([prnIds(s), String(e.memo||'').trim(), ps, s.isExtra ? ps.map(c=>(e.qty||{})[c]||1) : 0]);
+  let h = 5381; for(let i=0;i<src.length;i++) h = ((h*33) ^ src.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+const prnMarks = s => [...new Set(prnIds(s).flatMap(id=>sentMarks().prn.get(id)||[]))].sort((a,b)=>b.ord.localeCompare(a.ord));
+function prnInfo(s){          // null = 인쇄 안 함 · chg = 인쇄한 뒤 내용이 달라짐 (이미 보낸 장은 따지지 않는다)
+  const ms = prnMarks(s); if(!ms.length) return null;
+  const sig = prnSig(s), same = ms.find(m=>m.sig===sig);
+  return {...(same||ms[0]), chg: !same && !s.done};
+}
+const PRINT_TAG = s => { const p = prnInfo(s); if(!p) return '';
+  const b = ` <button class="prnBtn" data-i="${shops.indexOf(s)}">표시 지우기</button>`;
+  return p.chg ? `<div class="shChk prn chg">🖨 인쇄(${esc(p.at)}) 후 주문·서비스·메모가 바뀌었습니다 — 다시 인쇄해 주세요 (본사 화면 전용)${b}</div>`
+               : `<div class="shChk prn">🖨 인쇄함 · ${esc(p.at)}${p.n>1?` · ${p.n}번째`:''} (본사 화면 전용)${b}</div>`; };
+const PRINT_BTN = (s, i) => { const p = prnInfo(s);      // 목록의 [인쇄] 버튼 자체가 표시 — 이름 칸을 줄이지 않게
+  return !p ? `<button data-p="${i}">인쇄</button>` : p.chg
+    ? `<button data-p="${i}" class="prd chg" title="${esc(p.at)} 인쇄 후 내용이 바뀜 — 다시 인쇄해 주세요">재인쇄</button>`
+    : `<button data-p="${i}" class="prd" title="${esc(p.at)} 인쇄함 · 누르면 다시 인쇄">✓인쇄</button>`; };
+async function saveMarks(list){          // [[키, 항목|null], …] 한 번에 저장
+  if(CLOUD){
+    if(!CDB) throw new Error('클라우드 연결 없음');
+    const docs = await Promise.all(list.map(([k])=>memoDocId(k)));
+    for(let i=0;i<list.length;i+=400){
+      const b = CDB.batch();
+      list.slice(i,i+400).forEach(([k,entry],j)=>b.set(CDB.collection('packing_memos').doc(docs[i+j]),
+        cloudData({key:k, entry, deleted:!entry, updatedAt:Date.now(), by:'대시보드'}, 'serverAt')));
+      await b.commit();
+    }
+    list.forEach(([k,entry])=>{ if(entry) MEMOS[k] = entry; else delete MEMOS[k]; });
+    SENT.src = null;
+  }else for(const [k,entry] of list) await saveMark(k, entry);
+}
+function redrawMarks(){                  // 순서는 그대로 두고 표시만 다시 그린다 (보던 위치 유지)
+  if(!shops.length) return;
+  const y = window.scrollY; renderShopList(); renderSheets(); window.scrollTo(0, y);
+}
+let prnToastTimer = null;
+function prnToast(txt, undo, bad){
+  let el = document.getElementById('prnToast');
+  if(!el){ el = document.createElement('div'); el.id = 'prnToast'; document.body.appendChild(el); }
+  el.className = bad ? 'bad' : ''; el.textContent = txt; el.style.display = 'flex';
+  if(undo){ const b = document.createElement('button'); b.textContent = '인쇄 안 했음 (취소)'; b.onclick = ()=>{ el.style.display = 'none'; undo(); }; el.appendChild(b); }
+  clearTimeout(prnToastTimer); prnToastTimer = setTimeout(()=>{ el.style.display = 'none'; }, undo ? 12000 : 6000);
+}
+/* 인쇄 창이 열릴 때 '지금 종이에 나가는 장'을 잡아 두고, 창이 닫히면 표시를 저장한다.
+   브라우저는 인쇄 창에서 「취소」를 눌렀는지 알려 주지 않는다 → 알림의 「인쇄 안 했음」으로 되돌린다. */
+let PRN_JOB = null, prnByBtn = false;
+window.addEventListener('beforeprint', ()=>{
+  PRN_JOB = null;
+  if(!prnByBtn && window !== window.top) return;     // 대시보드 화면 자체를 인쇄(Ctrl+P)한 것은 명세서 인쇄가 아니다
+  const cl = document.body.classList, list = shops.filter(s=>s.include);
+  PRN_JOB = [...document.querySelectorAll('.sheet')]
+    .filter(el=>cl.contains('printOne') ? el.classList.contains('target') : !(cl.contains('printWait') && el.classList.contains('done')))
+    .map(el=>list[+el.dataset.idx]).filter(s=>s && (s.isExtra || (s.poids && s.poids.size)))
+    .map(s=>{
+      const ids = prnIds(s), date = s.isExtra ? s.extraKey.split('|')[0] : (s.sheetDate || memoDateKey());
+      return {k: s.isExtra ? s.extraKey+'|P' : date+'|'+s.key+'|P|'+ids[0], date, ids, sig:prnSig(s), isExtra:s.isExtra,
+              n:Math.max(0, ...prnMarks(s).map(m=>m.n))+1, name:s.name, recv:s.recv, addr:s.addr};
+    });
+});
+window.addEventListener('afterprint', ()=>{
+  const job = PRN_JOB; PRN_JOB = null; prnByBtn = false;
+  if(job && job.length) setTimeout(()=>savePrinted(job), 0);
+});
+async function savePrinted(job){
+  const n = new Date(), at = dkey(n).slice(5).replace('-','.') + ' ' + n.toTimeString().slice(0,5);
+  const before = job.map(j=>[j.k, MEMOS[j.k] || null]);
+  try{
+    await saveMarks(job.map(j=>[j.k, {date:j.date, name:j.name, recv:j.recv, addr:j.addr,
+      memo:`인쇄 ${at} x${j.n} ~${j.sig}`+(j.isExtra?'':' #'+j.ids.join(',')), products:[]}]));
+    prnToast(`🖨 ${job.length===1 ? '['+job[0].name+'] 명세서에' : '명세서 '+job.length+'장에'} 인쇄 표시를 했습니다`, async ()=>{
+      try{ await saveMarks(before); }catch(e){ prnToast('인쇄 표시를 되돌리지 못했습니다 ('+e.message+')', null, true); }
+      redrawMarks();
+    });
+  }catch(e){ prnToast('⚠ 인쇄 표시를 저장하지 못했습니다. 연결을 확인해 주세요. ('+e.message+')', null, true); }
+  redrawMarks();
+}
+async function clearPrinted(idx, btn){
+  const s = shops[idx]; if(!s) return;
+  btn.disabled = true;
+  try{ await saveMarks(prnMarks(s).map(m=>[m.k, null])); }
+  catch(e){ prnToast('⚠ 인쇄 표시를 지우지 못했습니다. ('+e.message+')', null, true); }
+  redrawMarks();
+}
 async function saveMark(k, entry){
   if(CLOUD){
     if(!CDB) throw new Error('클라우드 연결 없음');
@@ -1529,7 +1638,7 @@ function renderShopList(){
     return `${hd}<div class="shopRow${s.done?' done':''}">${rb}
       ${dp}${xb}${sd}${s.consumer?'<span class="csDot">개인</span> ':''}${s.yePromo?(ye26(s)?'<span class="yeDot" title="연말 프로모션 · 2026년 주문 '+ye26(s)+'건">❄</span> ':yeOk(s)?'<span class="yeDot" title="연말 프로모션 · 본사 확인 완료">❄</span> ':'<span class="yeDot no" title="연말 프로모션 · 2026년 주문 내역 없음">❄ 26년 주문 없음</span> '):''}<span class="nm" title="${s.name}">${s.name}</span>
       <span class="qty">${q}개</span>
-      <button data-p="${i}">인쇄</button></div>`;
+      ${PRINT_BTN(s, i)}</div>`;
   }).join('');
   box.querySelectorAll('button').forEach(b=>b.onclick=()=>printOne(+b.dataset.p));
   $('#printBtn').disabled = !shops.length;
@@ -2215,7 +2324,7 @@ function consumerSheet(s, idx, endKey){
   for(const c in CS_LOOK) hist = hist.split(SKU_COLOR[c]).join(CS_LOOK[c].color);   // 차트 색도 명세서 톤에 맞춘다
   return `<div class="sheet cs${s.done?' done':''}" data-idx="${idx}">
       <div class="csTop"><div class="csTopIn">
-      ${SHIP_TAG(s)}
+      ${SHIP_TAG(s)}${PRINT_TAG(s)}
       <div class="sh-band">
         <img class="logo-img" src="drbae_logo.png" alt="Dr.BAE — Nature-Inspired Derma Technology">
         <div class="doc"><div class="t${s.isExtra?' extra':''}">${s.isExtra?'추가 발송':'발송 명세서'}</div><span class="csTag">개인용 발송</span><div class="d">${sheetDateText(s)}</div></div>
@@ -2283,7 +2392,7 @@ function renderSheets(){
         ${MJ_RULE_BADGE(s)}
         ${MJ_CHECK(s)}
         ${YE_CHECK(s)}
-        ${SHIP_TAG(s)}
+        ${SHIP_TAG(s)}${PRINT_TAG(s)}
         <table class="meta">
           <tr><td class="k">수취인</td><td>${esc(s.recv)}${s.phone?`<span class="ph"><i>연락처</i>${esc(s.phone)}</span>`:''}</td></tr>
           <tr><td class="k">배송지</td><td>${esc(s.addr)}</td></tr>
@@ -2335,12 +2444,14 @@ function autofitSheets(){
   }); } finally { document.body.classList.remove('measuring'); }
 }
 
-$('#stage').addEventListener('click', e=>{ const b = e.target.closest('.sentBtn'); if(b) toggleSent(+b.dataset.i, b); });
+$('#stage').addEventListener('click', e=>{ const b = e.target.closest('.sentBtn'); if(b) toggleSent(+b.dataset.i, b);
+  const p = e.target.closest('.prnBtn'); if(p) clearPrinted(+p.dataset.i, p); });
 
 /* ══════════════ 인쇄 ══════════════ */
 $('#printBtn').onclick = ()=>{
   // 포장할 것과 발송 완료가 섞여 있으면 포장할 것만 인쇄 (보낸 명세서를 다시 뽑아 또 포장하지 않게)
   if(!askAllSent('전체 인쇄를')) return;
+  prnByBtn = true;
   if(!(curDate && shipMix())){ window.print(); return; }
   document.body.classList.add('printWait');
   const cleanup = ()=>{ document.body.classList.remove('printWait'); window.removeEventListener('afterprint', cleanup); };
@@ -2363,6 +2474,7 @@ function printOne(shopIdx){
     window.removeEventListener('afterprint', cleanup);
   };
   window.addEventListener('afterprint', cleanup);
+  prnByBtn = true;
   window.print();
 }
 
@@ -2489,7 +2601,7 @@ function downloadAllCsv(){
       g(r,'통합배송지'), g(r,'배송메세지'), g(r,'주문번호'), g(r,'상품주문번호'), '']);
   });
   Object.entries(MEMOS).forEach(([mk,m])=>{
-    if(isSentMark(mk)) return;               // 「직접 보냄 완료」 표시는 발송 내역이 아니다
+    if(isSentMark(mk) || isPrintMark(mk)) return;   // 「직접 보냄 완료」·인쇄 표시는 발송 내역이 아니다
     const ent = ENT.find('A:'+memoShopKey(mk, m));
     const merged = rep.get(ent) || m.name || '';
     const gubun = m.type==='extra' ? '추가발송' : '서비스';
