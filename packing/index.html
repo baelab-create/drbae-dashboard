@@ -541,73 +541,124 @@
 
   /* ───── 인쇄 ───── */
   @page{size:A4; margin:0;}
-  /* ═══════════ 뉴모피즘 화면 스킨 (2026-09-17) ═══════════
-     테두리 대신 같은 바탕색 위의 두 그림자(왼쪽 위 밝게·오른쪽 아래 어둡게)로 입체감을 준다.
-     누른 상태·입력창은 안쪽 그림자로 파인 느낌. 명세서(.sheet)는 인쇄물이라 손대지 않는다
-     (인쇄 때 #panel 은 숨겨지므로 이 스킨은 화면 전용). */
+  /* ═══════════ 뉴모피즘 화면 스킨 (2026-09-17 · 색 교체 2026-12-28) ═══════════
+     차가운 블루그레이 바탕 + 메인 색 2가지.
+       주황(--or) = 지금 할 일·선택한 것 (전체 인쇄, 선택한 날짜, 포장할 것, 추가발송)
+       블루(--bl) = 정보·보조 기능·끝난 것 (STEP 제목, CJ·CSV, 보내기, 인쇄됨, 발송 완료)
+     빨강은 오류·차단에만 쓴다. 제품 색(SKU_COLOR)은 여기서 정하지 않는다.
+     명세서(.sheet)는 인쇄물이라 손대지 않는다 — :root 의 --brand 등은 명세서도 쓰므로 바꾸지 말고
+     화면 전용 상자(#panel·#cjPanel) 안에서만 덮어쓴다. */
   :root{
-    --nm-bg:#ECE8E2; --nm-lo:#FFFFFF; --nm-hi:#C6C0B6;
-    --nm-out:6px 6px 12px var(--nm-hi), -6px -6px 12px var(--nm-lo);
-    --nm-out-sm:4px 4px 9px var(--nm-hi), -4px -4px 9px var(--nm-lo);
-    --nm-in:inset 4px 4px 9px var(--nm-hi), inset -4px -4px 9px var(--nm-lo);
-    --nm-in-sm:inset 3px 3px 6px var(--nm-hi), inset -3px -3px 6px var(--nm-lo);
+    --nm-bg:#E4E8EF; --nm-top:#EFF1F5; --nm-well:#DCE1EA; --nm-tile:#F4F6F9; --nm-lo:#FFFFFF; --nm-hi:#B9C2D1;
+    --or:#F2642F; --or-deep:#D94A12; --or-ink:#B33A0A;
+    --bl:#3A6BE0; --bl-deep:#2450BC; --bl-ink:#2449A6;
+    --tx:#2B313D; --tx-soft:#566176; --tx-off:#8F99AB;
+    --nm-out:6px 6px 14px var(--nm-hi), -6px -6px 14px var(--nm-lo);
+    --nm-out-sm:3px 3px 8px var(--nm-hi), -3px -3px 8px var(--nm-lo);
+    --nm-in:inset 4px 4px 10px var(--nm-hi), inset -4px -4px 10px var(--nm-lo);
+    --nm-in-sm:inset 2px 2px 6px var(--nm-hi), inset -2px -2px 6px var(--nm-lo);
     --nm-press:inset 2px 2px 6px rgba(0,0,0,.28), inset -2px -2px 6px rgba(255,255,255,.18);
+    --nm-face:linear-gradient(145deg,var(--nm-tile),#E1E6EE);
   }
   body{background:var(--nm-bg);}
-  #panel{background:var(--nm-bg); border-right:none; box-shadow:12px 0 26px rgba(150,140,125,.22); z-index:2;}
-  #panel .sub{color:#8C857A;}
+  #panel, #cjPanel{--brand:var(--or-ink); --ink-soft:var(--tx-soft); color:var(--tx);}
+  #panel{
+    margin:14px 0 14px 14px; top:14px; height:calc(100vh - 28px); border-right:none; border-radius:28px;
+    background:linear-gradient(160deg,var(--nm-top),#DFE4EC);
+    box-shadow:10px 10px 26px var(--nm-hi), -8px -8px 22px var(--nm-lo); z-index:2;
+  }
+  #panel h1 b{color:var(--or);}
+  #panel .sub, #panel .hint, .dateBtn small, .shopRow .qty, .shHead small{color:var(--tx-soft);}
+  .step{color:var(--bl-ink); letter-spacing:.02em; font-size:11.5px; margin:22px 0 8px;}
+  .step small{color:var(--tx-soft);}
 
-  #drop{background:var(--nm-bg); border:none; border-radius:18px; box-shadow:var(--nm-in); color:#7A746C;}
-  #drop.hover{color:var(--brand); background:var(--nm-bg); box-shadow:var(--nm-in), 0 0 0 2px var(--brand);}
+  #drop{background:var(--nm-well); border:none; border-radius:20px; box-shadow:var(--nm-in); color:var(--tx-soft);}
+  #drop b{color:var(--tx);}
+  #drop.hover{color:var(--or-ink); background:var(--nm-well); box-shadow:var(--nm-in), 0 0 0 2px var(--or);}
+  #fileInfo{color:var(--bl-ink);}
 
   /* 올라온 면 — 버튼류 */
-  .dateBtn, #cjBtn, #allCsvBtn, #reloadBtn, #extraBtn, .shopRow button, #searchClear, #extraQty button, #cjClose{
-    background:var(--nm-bg); border:none !important; border-radius:13px;
+  #cjBtn, #allCsvBtn, #reloadBtn, #extraBtn, .shopRow button, #searchClear, #extraQty button, #cjClose{
+    background:var(--nm-face); border:none !important; border-radius:14px; color:var(--tx-soft);
     box-shadow:var(--nm-out-sm); transition:box-shadow .16s ease, color .16s ease;
   }
-  .dateBtn:hover, #cjBtn:hover:not(:disabled), #allCsvBtn:hover:not(:disabled), #reloadBtn:hover:not(:disabled),
-  #extraBtn:hover, .shopRow button:hover, #searchClear:hover, #extraQty button:hover, #cjClose:hover{
-    background:var(--nm-bg); box-shadow:var(--nm-out); color:var(--brand);
+  #cjBtn, #allCsvBtn{color:var(--bl-ink); margin-top:12px;}
+  #cjBtn:hover:not(:disabled), #allCsvBtn:hover:not(:disabled), #reloadBtn:hover:not(:disabled),
+  .shopRow button:hover, #searchClear:hover, #extraQty button:hover, #cjClose:hover{
+    background:var(--nm-face); box-shadow:var(--nm-out); color:var(--bl-deep);
   }
-  .dateBtn:active, #cjBtn:active, #allCsvBtn:active, #reloadBtn:active, #extraBtn:active,
-  .shopRow button:active, #searchClear:active, #extraQty button:active{box-shadow:var(--nm-in-sm);}
-  .dateBtn{padding:11px 13px;}
-  .dateBtn.on{background:var(--brand); color:#fff; box-shadow:var(--nm-press);}
-  .dateBtn.on:hover{background:var(--brand); color:#fff; box-shadow:var(--nm-press);}
-  #extraBtn{background:var(--nm-bg); color:#C24A08;}
-  #extraBtn:hover{color:#E8590C;}
-  #cjBtn:disabled, #allCsvBtn:disabled{box-shadow:var(--nm-in-sm); color:#ADA69C;}
+  #cjBtn:active, #allCsvBtn:active, #reloadBtn:active, #extraBtn:active,
+  .shopRow button:active, #searchClear:active, #extraQty button:active, #cjClose:active{box-shadow:var(--nm-in-sm);}
+  #cjBtn:disabled, #allCsvBtn:disabled{background:var(--nm-well); box-shadow:var(--nm-in-sm); color:var(--tx-off);}
+  #extraBtn{color:var(--or-ink); margin-top:10px;}
+  #extraBtn:hover{background:var(--nm-face); color:var(--or-deep); box-shadow:var(--nm-out);}
+
+  /* 날짜 — 파인 판 위에 고른 날짜만 떠오른다 */
+  #dateList{background:var(--nm-well); border-radius:20px; box-shadow:var(--nm-in); padding:10px; gap:3px;}
+  .dateBtn{background:transparent; border:none !important; border-radius:13px; padding:10px 11px; color:var(--tx);
+    transition:box-shadow .16s ease, background .16s ease;}
+  .dateBtn:hover{background:rgba(255,255,255,.45);}
+  .dateBtn small .xn{color:var(--or-ink);}
+  .dateBtn.on, .dateBtn.on:hover{background:var(--nm-tile); color:var(--or-ink); font-weight:800; box-shadow:3px 3px 8px var(--nm-hi), -2px -2px 6px var(--nm-lo);}
+  .dateBtn.on{position:relative; padding-left:19px;}
+  .dateBtn.on::before{content:''; position:absolute; left:9px; top:10px; bottom:10px; width:3px; border-radius:3px; background:var(--or);}
+  .dateBtn.on small{color:var(--tx-soft); font-weight:600;}
+  .dateBtn.on small .xn{color:var(--or-ink);}
 
   #printBtn{
-    background:linear-gradient(145deg,#D4AC55,#BC9440); color:#241F16; border:none; border-radius:15px;
-    box-shadow:5px 5px 11px var(--nm-hi), -5px -5px 11px var(--nm-lo); transition:box-shadow .16s ease;
+    background:linear-gradient(145deg,#F06A38,var(--or-deep)); color:#fff; border:none; border-radius:16px; margin-top:20px;
+    box-shadow:5px 5px 12px var(--nm-hi), -5px -5px 12px var(--nm-lo); transition:box-shadow .16s ease;
   }
-  #printBtn:hover:not(:disabled){background:linear-gradient(145deg,#DDB55F,#C49B44); box-shadow:var(--nm-out);}
+  #printBtn:hover:not(:disabled){background:linear-gradient(145deg,var(--or),#C8420E); box-shadow:var(--nm-out);}
   #printBtn:active:not(:disabled){box-shadow:var(--nm-press);}
-  #printBtn:disabled{background:var(--nm-bg); color:#ADA69C; box-shadow:var(--nm-in-sm);}
+  #printBtn:disabled{background:var(--nm-well); color:var(--tx-off); box-shadow:var(--nm-in-sm);}
 
   /* 파인 면 — 입력창 */
-  #memoText, #memoShop, #searchBox{
-    background:var(--nm-bg); border:none !important; border-radius:13px; box-shadow:var(--nm-in-sm);
+  #memoText, #memoShop, #searchBox, #dateCol{
+    background:var(--nm-well); color:var(--tx); border:none !important; border-radius:13px; box-shadow:var(--nm-in-sm);
   }
-  #memoText:focus, #memoShop:focus, #searchBox:focus{outline:none; box-shadow:var(--nm-in-sm), 0 0 0 2px #C9A24B66;}
-  #memoText{padding:11px 12px;}
+  #dateCol{font-family:inherit; font-size:11px; padding:5px 8px;}
+  #searchBox{padding:9px 10px; font-size:12px;} #memoShop{padding:8px 10px;} #memoText{padding:11px 12px;}
+  #memoText::placeholder, #searchBox::placeholder{color:#6B768A;}
+  #memoText:focus, #memoShop:focus, #searchBox:focus, #dateCol:focus{outline:none; box-shadow:var(--nm-in-sm), 0 0 0 2px var(--bl);}
+  #panel button:focus-visible, #cjPanel button:focus-visible{outline:2px solid var(--bl); outline-offset:2px;}
 
-  .shopRow{border-radius:10px; padding:6px 8px;}
-  .shopRow:hover{background:transparent; box-shadow:var(--nm-in-sm);}
+  .shopRow{border-radius:12px; padding:7px 8px;}
+  .shopRow:hover{background:rgba(255,255,255,.45);}
+  .shopRow button{border-radius:9px; padding:4px 9px;}
+  .shHead.wait{color:var(--or-ink);}
+  .shHead.ok{color:var(--bl-ink); border-top-color:#B4BECE;}
+  .shopRow .shDot.add{background:var(--or-deep);}
+  #shopList .shopRow button.prd{background:var(--bl); color:#fff;}
+  #shopList .shopRow button.prd.chg{background:#C0261B;}
+  #prnToast{background:var(--bl-deep); border-radius:16px;}
+  #prnToast button{color:var(--bl-deep);}
+  #memoSendBtn{display:block; width:100%; margin-top:10px; padding:11px 10px; border:0; border-radius:14px; cursor:pointer;
+    background:linear-gradient(145deg,#4B7AE8,var(--bl-deep)); color:#fff; font:inherit; font-size:13px; font-weight:800; box-shadow:var(--nm-out-sm);}
+  #memoSendBtn:active{box-shadow:var(--nm-press);}
 
-  #svcChips .schip{border:none; box-shadow:var(--nm-out-sm); background:var(--nm-bg); padding:5px 11px; border-radius:99px;}
+  /* 제품 칩 — 글자·채움 색은 제품 색(--c) 그대로 */
+  #svcChips .sgc{gap:7px;} #svcChips .sgrp{margin-bottom:11px;}
+  #svcChips .schip{border:none; box-shadow:var(--nm-out-sm); background:var(--nm-tile); padding:5px 11px; border-radius:99px;}
   #svcChips .schip:hover{box-shadow:var(--nm-out);}
-  #svcChips .schip.on{box-shadow:var(--nm-press);}
+  #svcChips .schip.on{background:var(--c); box-shadow:var(--nm-press);}
 
-  #cjPanel{background:var(--nm-bg); border-radius:22px; box-shadow:14px 14px 34px rgba(90,80,65,.45), -6px -6px 18px rgba(255,255,255,.35);}
-  #cjHead{border-bottom:none; box-shadow:0 6px 12px -10px var(--nm-hi);}
-  #cjDl{background:linear-gradient(145deg,#D4AC55,#BC9440); border:none; border-radius:13px; box-shadow:var(--nm-out-sm);}
-  #cjDl:hover{background:linear-gradient(145deg,#DDB55F,#C49B44); box-shadow:var(--nm-out);}
+  #cjOverlay{background:rgba(43,54,78,.5);}
+  #cjPanel{background:var(--nm-bg); border-radius:26px; box-shadow:0 22px 60px rgba(30,42,68,.45);}
+  #cjHead{border-bottom:none; padding:16px 20px;}
+  #cjHead .sub{color:var(--tx-soft);}
+  #cjHead button{border-radius:14px;}
+  #cjDl{background:linear-gradient(145deg,#4B7AE8,var(--bl-deep)); color:#fff; border:none; box-shadow:var(--nm-out-sm);}
+  #cjDl:hover{background:linear-gradient(145deg,var(--bl),#1E45A6); box-shadow:var(--nm-out);}
   #cjBody table{background:var(--paper);}
+  #cjBody th{background:var(--bl); border-color:var(--bl-deep);}
+  #cjBody td{border-color:#DCE1EA;} #cjBody tr:nth-child(even) td{background:#F4F6FA;}
 
+  #empty{color:var(--tx-soft);}
+  @media screen{ .sheet{box-shadow:10px 10px 28px var(--nm-hi), -8px -8px 22px var(--nm-lo);} }
   #panel::-webkit-scrollbar{width:10px;}
-  #panel::-webkit-scrollbar-thumb{background:var(--nm-bg); border-radius:99px; box-shadow:var(--nm-in-sm);}
+  #panel::-webkit-scrollbar-track{margin:22px 0;}
+  #panel::-webkit-scrollbar-thumb{background:#C3CBD8; border-radius:99px; border:3px solid transparent; background-clip:padding-box;}
 
   @media print{
     body{background:#fff;}
@@ -623,7 +674,7 @@
   }
   @media (max-width:900px){
     #app{flex-direction:column;}
-    #panel{width:100%; height:auto; position:static;}
+    #panel{width:auto; flex:0 0 auto; margin:12px; height:auto; position:static;}
     #stage{overflow-x:auto; align-items:flex-start;}
   }
 </style>
@@ -638,13 +689,13 @@
     <div class="step">STEP 1 · 엑셀 (자동 로딩)</div>
     <div id="drop">
       최신 엑셀이 <b>자동으로</b> 불러와집니다.<br>
-      <span style="font-size:11px;color:#8B857D;">수동 교체는 파일을 끌어다 놓거나 클릭</span>
+      <span style="font-size:11px;">수동 교체는 파일을 끌어다 놓거나 클릭</span>
       <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none">
     </div>
     <div id="fileInfo"></div>
-    <button id="reloadBtn" style="width:100%;margin-top:10px;color:#5A554E;padding:9px;font-size:12px;cursor:pointer;font-family:inherit;">🔄 최신 엑셀 다시 불러오기</button>
+    <button id="reloadBtn" style="width:100%;margin-top:12px;padding:10px;font-size:12px;cursor:pointer;font-family:inherit;">🔄 최신 엑셀 다시 불러오기</button>
 
-    <div class="step">🔍 검색 <small style="font-weight:400;color:#8B857D">(샵·수취인·연락처·주소 → 과거 명세서 모아보기)</small></div>
+    <div class="step">🔍 검색 <small style="font-weight:400">(샵·수취인·연락처·주소 → 과거 명세서 모아보기)</small></div>
     <div style="display:flex; gap:6px;">
       <input id="searchBox" placeholder="예: 뷰티따뜻 / 김지애 / 01051043120">
       <button id="searchClear" title="검색 지우기">✕</button>
@@ -652,10 +703,10 @@
     <div id="searchInfo" class="hint" style="display:none; margin-top:5px;"></div>
     <button id="extraBtn">➕ 오늘 추가발송 만들기</button>
 
-    <div class="step">STEP 2 · 발송 샵 <small style="font-weight:400;color:#8B857D">(전체 인쇄에 모두 포함)</small></div>
+    <div class="step">STEP 2 · 발송 샵 <small style="font-weight:400">(전체 인쇄에 모두 포함)</small></div>
     <div id="shopList"><span class="hint">아래 STEP 3에서 발송 날짜를 먼저 선택하세요.</span></div>
 
-    <div class="step" id="memoTitle" style="display:none">📝 서비스 · 메모 <small style="font-weight:400;color:#8B857D">(명세서 하단에 인쇄)</small></div>
+    <div class="step" id="memoTitle" style="display:none">📝 서비스 · 메모 <small style="font-weight:400">(명세서 하단에 인쇄)</small></div>
     <div id="memoWrap" style="display:none">
       <select id="memoShop"></select>
       <div class="hint" style="margin:2px 0 4px">서비스로 넣을 제품을 클릭하세요 (다시 클릭 = 해제)</div>
@@ -673,10 +724,10 @@
       · 스마트스토어 다운로드 파일에 암호가 걸려 있으면, 엑셀에서 열어 암호 없이 다른 이름으로 저장한 뒤 업로드하세요.
     </p>
 
-    <div class="step">STEP 3 · 날짜 선택 <small style="font-weight:400;color:#8B857D">(주문 접수일 기준 · 18시 이후 주문은 다음날)</small></div>
-    <div style="font-size:11px;color:#8B857D;margin-bottom:6px;">
+    <div class="step">STEP 3 · 날짜 선택 <small style="font-weight:400">(주문 접수일 기준 · 18시 이후 주문은 다음날)</small></div>
+    <div style="font-size:11px;color:var(--tx-soft);margin-bottom:10px;">
       기준 컬럼:
-      <select id="dateCol" style="background:#FFFFFF;color:#2A2723;border:1px solid #DDD6CC;border-radius:5px;font-family:inherit;font-size:11px;padding:2px 4px;"></select>
+      <select id="dateCol"></select>
     </div>
     <div id="dateList"><span class="hint">최근 3개월 발송 날짜가 여기에 나타납니다.</span></div>
   </aside>
@@ -876,7 +927,7 @@ async function autoLoad(silent){
     return true;
   }catch(err){
     if(!silent){
-      info.style.display='block'; info.style.color='#B07E1A';
+      info.style.display='block'; info.style.color='var(--or-ink)';
       info.textContent = '⚠ 자동 로딩 실패 — 아래로 직접 업로드하세요. (' + err.message + ')';
     }
     console.warn('autoLoad 실패:', err);
@@ -1121,7 +1172,7 @@ function renderDates(){
   // 미발송(발송일 없음) 주문은 맨 위에 고정 버튼으로 — 오늘 포장할 대상
   const unRows = RAW.filter(r=>!groupDate(r));
   const unShops = new Set(unRows.map(r=>addrKey(r)));
-  const unBtn = unRows.length ? `<button class="dateBtn" data-k="${UNSHIPPED}" style="border-color:#C9A24B;">
+  const unBtn = unRows.length ? `<button class="dateBtn" data-k="${UNSHIPPED}">
       <span>📦 미발송 <small>(발송 전)</small></span>
       <small>샵 ${unShops.size} · ${unRows.length}건</small></button>` : '';
   const keys = [...map.keys()].sort().reverse();
@@ -1602,7 +1653,7 @@ function renderShopList(){
              : s.addOn ? `<span class="shDot add" title="같은 날 먼저 발송된 건이 있는 추가 주문">추가 주문</span> ` : '';
     const q = s.items.reduce((a,b)=>a+b.qty,0);
     const dp = s.sheetDate ? `<span class="qty">${s.sheetDate.slice(5).replace('-','.')}</span> ` : '';
-    const xb = s.isExtra ? '<span style="color:#C24A08;font-weight:800">➕</span> ' : '';
+    const xb = s.isExtra ? '<span style="color:var(--or-ink);font-weight:800">➕</span> ' : '';
     const rv = mjRuleOf(s), ue = hasMJOf(s) ? mjEduState(s) : '수료';
     const lv = (rv && rv.lv === 'crit') || ue === '없음' ? 'crit' : ((rv && rv.lv === 'warn') || ue === '확인 전') ? 'warn' : '';
     const rb = lv ? `<span class="ruleDot ${lv}" title="${ue==='없음'?'교육 기록 없음 — MJ 취소 대상 / ':ue==='확인 전'?'교육 확인 전 — MJ 발송 보류 / ':''}${rv?`이번 발송 마이크로젝션 ${rv.mj}박스 · 스킨부스터 ${rv.sb}박스 / 최근 90일(이번 발송 포함) 마이크로젝션 ${rv.mj90}박스 · 스킨부스터 ${rv.sb90}박스`:''}">${lv==='crit'?'⛔':'⚠'}</span>` : '';
@@ -2143,8 +2194,8 @@ function flushMemoSave(){ if(memoSaveRun){ clearTimeout(memoSaveTimer); memoSave
 /* 메모 저장 상태 표시 — 대시보드에서는 '포장 PC로 전송됨 HH:MM' 까지 보여 저장 여부를 바로 알 수 있게 */
 function memoSaveState(txt){
   let el = document.getElementById('memoSaveState');
-  if(!el){ el = document.createElement('div'); el.id = 'memoSaveState'; el.style.cssText = 'font-size:11px;font-weight:700;color:#1E7A46;margin-top:4px;min-height:14px;'; $('#memoText').insertAdjacentElement('afterend', el); }
-  el.textContent = txt || ''; el.style.color = /중/.test(txt) ? '#B35C00' : '#1E7A46';
+  if(!el){ el = document.createElement('div'); el.id = 'memoSaveState'; el.style.cssText = 'font-size:11px;font-weight:700;color:var(--bl-ink);margin-top:6px;min-height:14px;'; $('#memoText').insertAdjacentElement('afterend', el); }
+  el.textContent = txt || ''; el.style.color = /중/.test(txt) ? 'var(--or-ink)' : 'var(--bl-ink)';
 }
 
 /* ══════════════ A4 시트 렌더 ══════════════ */
@@ -2645,7 +2696,7 @@ async function checkForUpdate(){
       if(btn) btn.click();
     }
     const info = $('#fileInfo');
-    info.style.color = '#2F7D32';
+    info.style.color = 'var(--bl-ink)';
     info.textContent += '  ↻ 새 주문 반영됨';
   }
 }
@@ -2661,7 +2712,7 @@ async function checkVersion(){
   const saving = !!(document.getElementById('memoSaveWarn') && document.getElementById('memoSaveWarn').style.display !== 'none');
   if(editing || saving){
     let b = document.getElementById('verBanner');
-    if(!b){ b = document.createElement('div'); b.id = 'verBanner'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#1F3F7A;color:#fff;font-size:13px;font-weight:800;padding:6px 12px;text-align:center;'; document.body.appendChild(b); }
+    if(!b){ b = document.createElement('div'); b.id = 'verBanner'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:var(--bl-deep);color:#fff;font-size:13px;font-weight:800;padding:6px 12px;text-align:center;'; document.body.appendChild(b); }
     b.textContent = '프로그램 새 버전이 받아졌습니다 — 메모 입력을 마치면 자동으로 새로고침됩니다.';
     return;
   }
@@ -2702,7 +2753,7 @@ async function reloadLatest(){
     if(btn) btn.click();
   }
   if(!collected){
-    info.style.color = '#B07E1A';
+    info.style.color = 'var(--or-ink)';
     info.textContent += CLOUD
       ? ' ⚠ 포장 PC가 새 주문을 수집하지 못했습니다 — 마지막으로 올라온 엑셀 기준입니다. (' + String(failLog||'').slice(-80) + ')'
       : ' ⚠ 수집 실행 실패 — 저장된 파일 기준입니다. 프로그램을 닫고 바탕화면 아이콘으로 다시 실행해 보세요.';
@@ -2727,7 +2778,6 @@ async function reloadLatest(){
   if(CLOUD){
     // 대시보드: 「포장 PC로 보내기」 버튼 — 누르면 Firestore 로 저장되고 포장 PC 가 15초 안에 받는다. 샵을 바꾸면 대기 중인 메모는 자동 전송
     const b = document.createElement('button'); b.id = 'memoSendBtn'; b.type = 'button'; b.textContent = '📤 포장 PC로 보내기';
-    b.style.cssText = 'display:block;width:100%;margin-top:6px;padding:9px 10px;border:0;border-radius:10px;background:#1F3F7A;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer;';
     b.addEventListener('click', ()=>{ if(!memoSaveRun){ memoSaveState('보낼 변경이 없습니다 (이미 전송됨)'); return; } flushMemoSave(); });
     $('#memoText').insertAdjacentElement('afterend', b);
     $('#memoShop').addEventListener('change', flushMemoSave);
