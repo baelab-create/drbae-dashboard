@@ -80,6 +80,7 @@
   #printBtn:disabled{background:#E3DDD3; color:#A29B90; cursor:not-allowed;}
   #printBtn:hover:not(:disabled){background:#B8923C;}
 
+  .noOut #printBtn, .noOut #cjBtn, .noOut #shopList button[data-p]{display:none !important;}
   #cjBtn, #allCsvBtn{
     width:100%; margin-top:8px; background:#FFFFFF; color:#8A6A1F;
     border:1px solid #C9A24B99; border-radius:9px; padding:11px; font-size:13px; font-weight:700;
@@ -2841,7 +2842,9 @@ async function reloadLatest(){
 (function(){
   const rb = document.querySelector('#reloadBtn');
   if(rb) rb.addEventListener('click', reloadLatest);
-  // 순서도(flow.html) 안에서는 전체 인쇄를 Step 9가 맡는다. 대시보드와 단독 화면에서는 여기 버튼을 그대로 쓴다
+  // 순서도(flow.html) 안에서는 전체 인쇄를 Step 9가 맡는다. 단독 화면에서는 여기 버튼을 그대로 쓴다
+  // 노트북 대시보드는 서비스·메모 전용 — 인쇄와 접수 파일 버튼을 숨긴다 (2026-12-29)
+  if(CLOUD) document.body.classList.add('noOut');
   if(!CLOUD && window.parent !== window) $('#printBtn').style.display = 'none';
   $('#cjBtn').onclick = openCj;
   $('#cjDl').onclick = downloadCj;
