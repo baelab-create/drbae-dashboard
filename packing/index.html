@@ -697,6 +697,7 @@
     </div>
     <div id="fileInfo"></div>
     <button id="reloadBtn" style="width:100%;margin-top:12px;padding:10px;font-size:12px;cursor:pointer;font-family:inherit;">🔄 최신 엑셀 다시 불러오기</button>
+    <div id="reloadNew" role="status" style="display:none;margin-top:8px;font-size:13px;line-height:1.5;"></div>
 
     <div class="step">🔍 검색 <small style="font-weight:400">(샵·수취인·연락처·주소 → 과거 명세서 모아보기)</small></div>
     <div style="display:flex; gap:6px;">
@@ -2815,12 +2816,36 @@ function startAutoWatch(){
 }
 
 /* ══════════════ 🔄 최신화: 수집기 실행 → 파일 재로딩 (선택 날짜 유지) ══════════════ */
+/* 불러온 결과 안내 — 새 주문이 몇 곳이고 어느 날짜 명세서에 들어갔는지 보여 주고, 누르면 그 날짜로 이동한다.
+   (18시 이후 주문은 다음 날 명세서로 가는데 화면은 보던 날짜에 머물러, 버튼이 안 되는 것처럼 보였다 2026-12-28) */
+const orderIds = () => new Set(COLS.poid ? RAW.map(r=>String(r[COLS.poid])) : []);
+function showReloadNew(before){
+  const box = $('#reloadNew'), at = new Date().toTimeString().slice(0,5), by = new Map();
+  box.textContent = ''; box.style.display = 'block';
+  if(!before.size || !COLS.poid){ box.textContent = `불러왔습니다, ${at} 확인`; return; }   // 비교할 이전 자료가 없을 때
+  RAW.forEach(r=>{
+    if(before.has(String(r[COLS.poid]))) return;
+    const d = groupDate(r), k = d ? dkey(d) : UNSHIPPED;
+    if(!by.has(k)) by.set(k, new Set());
+    by.get(k).add(addrKey(r));
+  });
+  if(!by.size){ box.textContent = `새 주문 없음, ${at} 확인`; return; }
+  [...by.keys()].sort().forEach(k=>{
+    const [,m,d] = k.split('-'), b = document.createElement('button');
+    b.type = 'button';
+    b.style.cssText = 'display:block;width:100%;margin-top:4px;padding:9px;font:inherit;font-weight:700;text-align:left;cursor:pointer;color:#5A3B00;background:#FFF1C2;border:1px solid #E0A100;border-radius:6px;';
+    b.textContent = `새 주문 ${by.get(k).size}곳, ${k===UNSHIPPED ? '미발송' : `${+m}월 ${+d}일`}에 있습니다 →`;
+    b.onclick = ()=>{ const t = document.querySelector(`.dateBtn[data-k="${k}"]`); if(t){ t.click(); t.scrollIntoView({block:'nearest'}); } };
+    box.append(b);
+  });
+}
 async function reloadLatest(){
   const rb = $('#reloadBtn'), info = $('#fileInfo');
   const orig = rb.textContent;
   rb.disabled = true;
   rb.textContent = CLOUD ? '⏳ 포장 PC에서 새 주문 수집 중... (1분 내외)' : '⏳ 네이버에서 새 주문 수집 중... (10초 내외)';
-  const prevDate = curDate, prevCol = curDateCol;
+  const prevDate = curDate, prevCol = curDateCol, before = orderIds();
+  $('#reloadNew').style.display = 'none';
   let collected = false, failLog = '';
   try{
     if(CLOUD) ({ok: collected, log: failLog} = await cloudRefresh());
@@ -2830,7 +2855,7 @@ async function reloadLatest(){
       if(!res.ok){ try{ failLog = ((await res.json())||{}).log || ''; }catch(e){} }
     }
   }catch(e){ failLog = e.message; }   // 구버전 서버(엔드포인트 없음)·서버 미실행 등
-  await autoLoad(false);
+  const loaded = await autoLoad(false);
   lastStamp = await fileStamp();      // 방금 받은 파일을 기준으로 → 자동 감시가 중복 알림 내지 않게
   // 보고 있던 날짜 복원 (재로딩 후에도 그대로 이어서 작업)
   if(prevDate){
@@ -2847,6 +2872,7 @@ async function reloadLatest(){
       : ' ⚠ 수집 실행 실패 — 저장된 파일 기준입니다. 프로그램을 닫고 바탕화면 아이콘으로 다시 실행해 보세요.';
     console.warn('refresh 실패:', failLog);
   }
+  if(collected && loaded) showReloadNew(before);
   rb.disabled = false;
   rb.textContent = orig;
 }
