@@ -719,7 +719,7 @@
     </div>
 
     <button id="printBtn" disabled>🖨 전체 인쇄 (A4)</button>
-    <button id="cjBtn" disabled>📦 CJ 접수 파일</button>
+    <button id="cjBtn" style="display:none">📦 추가발송 접수 파일</button>  <!-- 추가발송이 있는 날짜에서만 보인다. 네이버 주문은 순서도 Step 12에서 접수 -->
     <button id="allCsvBtn" disabled>⬇ 전체 발송내역 CSV (주문+서비스)</button>
     <p class="hint">
       · 샵 1곳 = A4 1장으로 분리 인쇄됩니다. 개별 샵만 뽑으려면 목록의 [인쇄] 버튼을 누르세요.<br>
@@ -748,7 +748,7 @@
   <div id="cjPanel">
     <div id="cjHead">
       <div>
-        <div class="tt">📦 CJ 접수 파일 미리보기</div>
+        <div class="tt">📦 추가발송 접수 파일 미리보기</div>
         <div class="sub" id="cjSub"></div>
       </div>
       <div class="sp"></div>
@@ -1098,7 +1098,7 @@ function ingest(header, label){
     $('#stage').innerHTML = '<div id="empty">발송 날짜를 선택하세요.</div>';
     $('#shopList').innerHTML = '<span class="hint">날짜를 선택하세요.</span>';
     $('#printBtn').disabled = true;
-    $('#cjBtn').disabled = true;
+    $('#cjBtn').style.display = 'none';
     $('#allCsvBtn').disabled = false;         // 전체 CSV는 날짜 선택 없이도 가능
     clearSearch(true);                        // 데이터 재로딩 시 검색 모드 초기화
     loadMemosFromServer();                    // 저장된 서비스·메모 불러오기
@@ -1150,7 +1150,7 @@ function renderDateColSelect(){
   sel.innerHTML = DATE_COLS.map(c=>`<option ${c===curDateCol?'selected':''}>${c}</option>`).join('');
   sel.onchange = ()=>{ curDateCol = sel.value; curDate=null; SHEET_DATES=null; renderDates();
     $('#stage').innerHTML='<div id="empty">발송 날짜를 선택하세요.</div>';
-    $('#shopList').innerHTML='<span class="hint">날짜를 선택하세요.</span>'; $('#printBtn').disabled=true; $('#cjBtn').disabled=true; };
+    $('#shopList').innerHTML='<span class="hint">날짜를 선택하세요.</span>'; $('#printBtn').disabled=true; $('#cjBtn').style.display='none'; };
 }
 
 function renderDates(){
@@ -1281,7 +1281,6 @@ function printMarks(){
   return PRN.by;
 }
 const poidOf = r => COLS.poid ? String(r[COLS.poid]||'').trim() : '';
-const sentRow = r => shipState(r) === 'S';
 /* ── 인쇄 표시 ── */
 const prnIds = s => s.isExtra ? ['X:'+s.extraKey] : [...(s.poids||[])].sort();
 function prnSig(s){           // 종이에 찍힌 내용이 그대로인지 비교하는 값
@@ -1627,7 +1626,7 @@ function clearSearch(silent){
   else{
     shops = []; renderShopList();
     $('#stage').innerHTML = '<div id="empty">날짜를 선택하거나 검색하세요.</div>';
-    $('#printBtn').disabled = true; $('#cjBtn').disabled = true;
+    $('#printBtn').disabled = true; $('#cjBtn').style.display = 'none';
   }
 }
 function runSearch(qRaw){
@@ -1673,7 +1672,7 @@ function runSearch(qRaw){
   markShip();
   renderShopList();
   renderSheets();
-  $('#cjBtn').disabled = true;   // CJ 접수 파일은 날짜 선택 모드 전용
+  $('#cjBtn').style.display = 'none';   // 추가발송 접수 파일은 날짜 선택 모드 전용
   info.textContent = `🔍 "${q}" — 명세서 ${shops.length}장 (최신순) · 날짜를 클릭하면 검색 해제`;
   const xb = $('#extraBtn');
   xb.style.display = 'block';
@@ -1725,7 +1724,7 @@ function renderShopList(){
   box.querySelectorAll('button').forEach(b=>b.onclick=()=>printOne(+b.dataset.p));
   $('#printBtn').disabled = !shops.length;
   $('#printBtn').textContent = mix ? `🖨 포장할 ${nWait}장 인쇄 (A4)` : '🖨 전체 인쇄 (A4)';
-  $('#cjBtn').disabled = !shops.length;
+  $('#cjBtn').style.display = curDate && shops.some(s=>s.isExtra) ? '' : 'none';
 
   // ── 서비스·메모 입력 UI (샵 선택 유지) ──
   const mw = $('#memoWrap'), mt = $('#memoTitle');
@@ -2564,9 +2563,7 @@ const CJ_COLS = ['상품주문번호','주문번호','배송방법','택배사',
                  '수취인명','수취인연락처1','상품명','옵션정보','수량','통합배송지','배송메세지'];
 // 숫자로 쓰면 엑셀에서 지수표기·앞자리 0 소실이 생기는 컬럼 → 텍스트로 강제
 const CJ_TEXT_COLS = new Set(['상품주문번호','주문번호','송장번호','수취인연락처1']);
-let cjSkipped = 0;       // 발송 완료라 접수 파일에서 뺀 행 수
 let cjLines = [];     // 접수 파일에 들어갈 줄 (명세서 1장 = 1줄)
-let cjCurrent = [];   // 미리보기 중인 행 (다운로드용)
 
 function cjHeaderMap(){
   // 요구 컬럼명 ↔ 실제 로드된 엑셀 헤더 매핑 (공백 무시, 정확 일치 우선)
@@ -2587,45 +2584,12 @@ function cjFmt(col, v){
   if(col==='수량'){ const n=Number(v); return isNaN(n)?String(v):n; }
   return String(v);
 }
-function cjRows(){
-  // 현재 선택 발송일의 전체 샵 행 — 명세서와 같은 샵 순서(가나다)
-  const isUn = curDate === UNSHIPPED;
-  const rows = RAW.filter(r=>{
-    const d = groupDate(r);
-    return isUn ? !d : (d && dkey(d)===curDate);
-  });
-  const inc = new Map(shops.map(s=>[s.key, s.include]));
-  const order = new Map(shops.map((s,i)=>[s.key, i]));
-  // 포장할 것과 발송 완료가 섞여 있으면 이미 송장이 있는 행은 접수 파일에서 뺀다 (같은 곳 이중 접수 방지)
-  const skipSent = shipMix();
-  cjSkipped = skipSent ? rows.filter(sentRow).length + shops.filter(s=>s.isExtra && s.done).length : 0;
-  const base = rows.filter(r=>inc.get(addrKey(r))!==false && !(skipSent && sentRow(r)))
-             .sort((a,b)=>(order.get(addrKey(a))??999)-(order.get(addrKey(b))??999));
-  // ➕ 추가발송 → CJ 접수용 합성 행 (1건 = 택배 1개)
-  const H = cjHeaderMap();
-  const put = (row,col,val)=>{ if(H[col]) row[H[col]] = val; };
-  shops.filter(s=>s.isExtra && !(skipSent && s.done)).forEach(s=>{
-    const e = MEMOS[s.extraKey]||{};
-    const row = {};
-    put(row,'수취인명', s.recv); put(row,'통합배송지', s.addr);
-    put(row,'수취인연락처1', s.phone);   // 추가발송 명세서에 표시되는 번호와 같은 번호
-    put(row,'배송방법','택배,등기,소포');
-    put(row,'상품명','[추가발송] '+(e.products||[]).map(c=>(SKU_NAME[c]||c)+(((e.qty||{})[c]||1)>1?' x'+(e.qty||{})[c]:'')).join(', '));
-    put(row,'수량', (e.products||[]).reduce((a,c)=>a+((e.qty||{})[c]||1),0));
-    put(row,'발송일', curDate);
-    put(row,'옵션정보', e.memo||'');
-    base.push(row);
-  });
-  return base;
-}
 function openCj(){
   if(!curDate || !RAW.length) return;
-  if(!askAllSent('CJ 접수를')) return;
-  const H = cjHeaderMap();
-  cjCurrent = cjRows(); cjLines = cjShopLines();
+  cjLines = cjShopLines(true);   // 추가발송만 — 네이버 주문을 넣으면 Step 12와 이중 접수가 된다
   const label = curDate===UNSHIPPED ? '미발송' : dfmt(curDate);
   $('#cjSub').textContent =
-    `${label} · ${cjLines.length}곳 · 송장 합계 ${cjLines.reduce((a,l)=>a+l[17],0)}장` + (cjSkipped ? ' (이미 보낸 것 제외)' : '');
+    `${label} · ${cjLines.length}곳 · 송장 합계 ${cjLines.reduce((a,l)=>a+l[17],0)}장 (추가발송만, 네이버 주문은 들어 있지 않습니다)`;
   const show = CJ_HEAD.map((c,i)=>i).filter(i=>i<13 || i>16);
   $('#cjBody').innerHTML = '<table><thead><tr>' + show.map(i=>`<th>${esc(CJ_HEAD[i])}</th>`).join('') + '</tr></thead><tbody>'
     + cjLines.map(l=>'<tr>' + show.map(i=>`<td>${esc(l[i])}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
@@ -2638,9 +2602,9 @@ const CJ_TAIL = ['1년 주문금액','상품가격','최종 상품별 총 주문
 // A~Q열은 네이버와 같고, 로이스파셀 양식에 맞춰 R열 박스수량, S열 고객주문번호를 덧붙인다
 const CJ_HEAD = CJ_COLS.concat(CJ_TAIL, ['박스수량','고객주문번호']);
 const CJ_ITEM_MAX = 100;                       // 내품명이 길어 접수가 막히지 않게 자른다
-function cjShopLines(){
+function cjShopLines(extraOnly){
   const H = cjHeaderMap(), skip = shipMix();
-  return shops.filter(s=>s.include && !(skip && s.done)).map(s=>{
+  return shops.filter(s=>s.include && (extraOnly ? s.isExtra : !(skip && s.done))).map(s=>{
     const items = [...s.items.values()], ids = s.isExtra ? [] : prnIds(s);
     const first = s.isExtra ? null : RAW.find(r=>poidOf(r)===ids[0]);
     let txt = items.map(i=>(i.sub||i.main)+' x'+i.qty).join(', ') || '추가발송';
@@ -2665,7 +2629,7 @@ async function cjSave(wb, name){
   return j.name;
 }
 async function downloadCj(){
-  if(!cjLines.length){ alert('접수할 주문이 없습니다.'); return; }
+  if(!cjLines.length){ alert('접수할 추가발송이 없습니다.'); return; }
   const miss = cjMissing();
   if(miss.length && !confirm('아래 샵은 빈칸이 있어 로이스파셀 접수에서 오류가 날 수 있습니다.\n\n'
      + miss.join('\n') + '\n\n그래도 파일을 만들까요?')) return;
@@ -2674,7 +2638,7 @@ async function downloadCj(){
   ws['!cols'] = [18,18,12,10,14,12,12,14,20,46,6,46,18,8,8,8,8,9,18].map(w=>({wch:w}));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '발주발송관리');
-  const fname = 'CJ접수_' + (curDate===UNSHIPPED ? '미발송_' + dkey(new Date()) : curDate) + '_' + new Date().toTimeString().slice(0,5).replace(':','') + '.xlsx';
+  const fname = '추가발송_CJ접수_' + (curDate===UNSHIPPED ? '미발송_' + dkey(new Date()) : curDate) + '_' + new Date().toTimeString().slice(0,5).replace(':','') + '.xlsx';
   try{ window.lastCjFile = await cjSave(wb, fname); prnToast('다운로드 폴더에 저장했습니다: '+window.lastCjFile); }
   catch(e){ alert('접수 파일을 저장하지 못했습니다.\n'+e.message); }
 }
