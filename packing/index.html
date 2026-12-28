@@ -80,6 +80,8 @@
   #printBtn:disabled{background:#E3DDD3; color:#A29B90; cursor:not-allowed;}
   #printBtn:hover:not(:disabled){background:#B8923C;}
 
+  .inFlow #printBtn, .inFlow #reloadBtn, .inFlow #reloadNew,
+  .inFlow .bxl, .inFlow #boxSum, .noOut .bxl, .noOut #boxSum,   /* 상자 수는 순서도 Step 14에서만 넣는다 (2026-12-29) */
   .noOut #printBtn, .noOut #cjBtn, .noOut #shopList button[data-p]{display:none !important;}
   #cjBtn, #allCsvBtn{
     width:100%; margin-top:8px; background:#FFFFFF; color:#8A6A1F;
@@ -542,30 +544,30 @@
 
   /* ───── 인쇄 ───── */
   @page{size:A4; margin:0;}
-  /* ═══════════ 뉴모피즘 화면 스킨 (2026-09-17 · 색 교체 2026-12-28) ═══════════
-     차가운 블루그레이 바탕 + 메인 색 2가지.
+  /* ═══════════ 뉴모피즘 화면 스킨 (2026-09-17 · 색 교체 2026-12-28 · 바탕 회색 2026-12-29) ═══════════
+     라이트 그레이 바탕 + 메인 색 2가지.
        주황(--or) = 지금 할 일·선택한 것 (전체 인쇄, 선택한 날짜, 포장할 것, 추가발송)
        블루(--bl) = 정보·보조 기능·끝난 것 (STEP 제목, CJ·CSV, 보내기, 인쇄됨, 발송 완료)
      빨강은 오류·차단에만 쓴다. 제품 색(SKU_COLOR)은 여기서 정하지 않는다.
      명세서(.sheet)는 인쇄물이라 손대지 않는다 — :root 의 --brand 등은 명세서도 쓰므로 바꾸지 말고
      화면 전용 상자(#panel·#cjPanel) 안에서만 덮어쓴다. */
   :root{
-    --nm-bg:#E4E8EF; --nm-top:#EFF1F5; --nm-well:#DCE1EA; --nm-tile:#F4F6F9; --nm-lo:#FFFFFF; --nm-hi:#B9C2D1;
+    --nm-bg:#F3F3F3; --nm-top:#FAFAFA; --nm-well:#ECECEC; --nm-tile:#FDFDFD; --nm-lo:#FFFFFF; --nm-hi:#D2D2D2;
     --or:#F2642F; --or-deep:#D94A12; --or-ink:#B33A0A;
     --bl:#3A6BE0; --bl-deep:#2450BC; --bl-ink:#2449A6;
-    --tx:#2B313D; --tx-soft:#566176; --tx-off:#8F99AB;
+    --tx:#2E2E2E; --tx-soft:#5C5C5C; --tx-off:#969696;
     --nm-out:6px 6px 14px var(--nm-hi), -6px -6px 14px var(--nm-lo);
     --nm-out-sm:3px 3px 8px var(--nm-hi), -3px -3px 8px var(--nm-lo);
     --nm-in:inset 4px 4px 10px var(--nm-hi), inset -4px -4px 10px var(--nm-lo);
     --nm-in-sm:inset 2px 2px 6px var(--nm-hi), inset -2px -2px 6px var(--nm-lo);
     --nm-press:inset 2px 2px 6px rgba(0,0,0,.28), inset -2px -2px 6px rgba(255,255,255,.18);
-    --nm-face:linear-gradient(145deg,var(--nm-tile),#E1E6EE);
+    --nm-face:linear-gradient(145deg,var(--nm-tile),#F1F1F1);
   }
   body{background:var(--nm-bg);}
   #panel, #cjPanel{--brand:var(--or-ink); --ink-soft:var(--tx-soft); color:var(--tx);}
   #panel{
     margin:14px 0 14px 14px; top:14px; height:calc(100vh - 28px); border-right:none; border-radius:28px;
-    background:linear-gradient(160deg,var(--nm-top),#DFE4EC);
+    background:linear-gradient(160deg,var(--nm-top),#F0F0F0);
     box-shadow:10px 10px 26px var(--nm-hi), -8px -8px 22px var(--nm-lo); z-index:2;
   }
   #panel h1 b{color:var(--or);}
@@ -620,7 +622,7 @@
   }
   #dateCol{font-family:inherit; font-size:11px; padding:5px 8px;}
   #searchBox{padding:9px 10px; font-size:12px;} #memoShop{padding:8px 10px;} #memoText{padding:11px 12px;}
-  #memoText::placeholder, #searchBox::placeholder{color:#6B768A;}
+  #memoText::placeholder, #searchBox::placeholder{color:#6E6E6E;}
   #memoText:focus, #memoShop:focus, #searchBox:focus, #dateCol:focus{outline:none; box-shadow:var(--nm-in-sm), 0 0 0 2px var(--bl);}
   #panel button:focus-visible, #cjPanel button:focus-visible{outline:2px solid var(--bl); outline-offset:2px;}
 
@@ -628,7 +630,7 @@
   .shopRow:hover{background:rgba(255,255,255,.45);}
   .shopRow button{border-radius:9px; padding:4px 9px;}
   .shHead.wait{color:var(--or-ink);}
-  .shHead.ok{color:var(--bl-ink); border-top-color:#B4BECE;}
+  .shHead.ok{color:var(--bl-ink); border-top-color:#BEBEBE;}
   .shopRow .shDot.add{background:var(--or-deep);}
   #shopList .shopRow button.prd{background:var(--bl); color:#fff;}
   #shopList .shopRow button.prd.chg{background:#C0261B;}
@@ -644,8 +646,8 @@
   #svcChips .schip:hover{box-shadow:var(--nm-out);}
   #svcChips .schip.on{background:var(--c); box-shadow:var(--nm-press);}
 
-  #cjOverlay{background:rgba(43,54,78,.5);}
-  #cjPanel{background:var(--nm-bg); border-radius:26px; box-shadow:0 22px 60px rgba(30,42,68,.45);}
+  #cjOverlay{background:rgba(50,50,50,.5);}
+  #cjPanel{background:var(--nm-bg); border-radius:26px; box-shadow:0 22px 60px rgba(40,40,40,.45);}
   #cjHead{border-bottom:none; padding:16px 20px;}
   #cjHead .sub{color:var(--tx-soft);}
   #cjHead button{border-radius:14px;}
@@ -653,13 +655,13 @@
   #cjDl:hover{background:linear-gradient(145deg,var(--bl),#1E45A6); box-shadow:var(--nm-out);}
   #cjBody table{background:var(--paper);}
   #cjBody th{background:var(--bl); border-color:var(--bl-deep);}
-  #cjBody td{border-color:#DCE1EA;} #cjBody tr:nth-child(even) td{background:#F4F6FA;}
+  #cjBody td{border-color:#E2E2E2;} #cjBody tr:nth-child(even) td{background:#F7F7F7;}
 
   #empty{color:var(--tx-soft);}
   @media screen{ .sheet{box-shadow:10px 10px 28px var(--nm-hi), -8px -8px 22px var(--nm-lo);} }
   #panel::-webkit-scrollbar{width:10px;}
   #panel::-webkit-scrollbar-track{margin:22px 0;}
-  #panel::-webkit-scrollbar-thumb{background:#C3CBD8; border-radius:99px; border:3px solid transparent; background-clip:padding-box;}
+  #panel::-webkit-scrollbar-thumb{background:#C8C8C8; border-radius:99px; border:3px solid transparent; background-clip:padding-box;}
 
   @media print{
     body{background:#fff;}
@@ -679,7 +681,7 @@
     #stage{overflow-x:auto; align-items:flex-start;}
   }
   .bxl{display:inline-flex; align-items:center; font-size:12px;}
-  .bxl input{width:38px; padding:3px 2px 3px 5px; margin-left:2px; border:1px solid #8F99AB; border-radius:7px; background:#fff; color:#2B313D; font:700 13px inherit; font-family:inherit;}
+  .bxl input{width:38px; padding:3px 2px 3px 5px; margin-left:2px; border:1px solid #969696; border-radius:7px; background:#fff; color:#2E2E2E; font:700 13px inherit; font-family:inherit;}
   #boxSum{font-size:13px; font-weight:800; padding:8px; color:var(--bl-ink);}
 </style>
 </head>
@@ -720,7 +722,7 @@
     </div>
 
     <button id="printBtn" disabled>🖨 전체 인쇄 (A4)</button>
-    <button id="cjBtn" style="display:none">📦 추가발송 접수 파일</button>  <!-- 추가발송이 있는 날짜에서만 보인다. 네이버 주문은 순서도 Step 12에서 접수 -->
+    <button id="cjBtn" style="display:none">📦 추가발송 접수 파일</button>  <!-- 추가발송이 있는 날짜에서만 보인다. 네이버 주문은 순서도 Step 14에서 접수 -->
     <button id="allCsvBtn" disabled>⬇ 전체 발송내역 CSV (주문+서비스)</button>
 
     <div class="step">STEP 3 · 날짜 선택 <small style="font-weight:400">(주문 접수일 기준 · 18시 이후 주문은 다음날)</small></div>
@@ -1392,24 +1394,75 @@ function boxMarks(){
 }
 // 적어 둔 주문이 모두 이 명세서에 있을 때만 쓴다 → 먼저 보낸 명세서의 상자 수가 추가 주문 명세서로 넘어가지 않는다
 const boxMarksOf = s => { const ids = new Set(prnIds(s)); return boxMarks().filter(m=>m.ids.length && m.ids.every(i=>ids.has(i))).sort((a,b)=>b.ids.length-a.ids.length); };
-const boxOf = s => (boxMarksOf(s)[0]||{v:1}).v;
+/* 상자 수 기본값 (교수님 원칙 2026-12-29): 스킨부스터 12박스까지 1상자, 샴푸 500ml 등은 1카톤(18개)이 1상자. 카톤에는 다른 제품을 넣지 않는다.
+   원칙이 정해지지 않은 제품(낱병, 마이크로젝션, 크림, 기기, 교육 세트 등)이 섞이면 계산하지 않고 1로 두고 '확인'으로 표시한다. */
+const BOX_SB = 12, BOX_CARTON = 18, BOX_500 = new Set(['SCALP_S','SCALP_B','GEL500']);
+function boxCount(opt, nm, qty){                        // 주문 1칸 → {sb:스킨부스터 박스, b500:500ml 병, unk:모르는 제품}
+  const q = Number(qty)||1, cs = productsOfSku(opt, nm), txt = String(opt||'').split(/\s\/\s/).filter(x=>!/샵|인스타|성함/.test(x.split(/[:：]/)[0])).join(' / ')+' '+String(nm||'');
+  if(promoCase(opt, nm)) return {unk:'교육·행사 세트'};
+  if(cs.length===1 && cs[0]==='BASE'){
+    const picked = txt.slice(0, txt.lastIndexOf(String(nm||''))).trim();
+    if(/두피\s*샴푸\s*[:：]/.test(picked)) cs[0] = 'SCALP_S';                      // '두피 샴푸: 18병(1박스)'
+    else return !picked && /샴푸.*토닉|택배비|배송비/.test(txt) ? {} : {unk:/샴푸|토닉|에센스/.test(picked) ? '500ml 수량' : '기타 상품'};   // 고른 옵션이 없는 결제창 기본 항목은 담을 제품이 아니다
+  }
+  if(cs.length && cs.every(c=>MJ_RULE_SB.has(c))){ const n = mjRuleCount(opt, nm, q).sb; return n ? {sb:n} : {unk:'서비스 상품'}; }
+  if(cs.length===1 && BOX_500.has(cs[0])){
+    const c = txt.match(/(\d+)\s*박스\s*\(\s*(\d+)\s*개/), t = txt.match(/(\d+)\s*(?:개|병)\s*\(\s*\d+\s*(?:박스|카톤)/),   // '1박스(18개)' · '18개 (1카톤)'
+      n = isConsumerOrder(nm) ? consumerItem(opt, nm).pack : c ? c[1]*c[2] : t ? +t[1] : /박스|카톤|세트/.test(txt) ? 0 : +(txt.match(/(\d+)\s*(?:개|병)/)||[0,1])[1];
+    return n ? {b500:{[cs[0]]:n*q}} : {unk:'500ml 묶음'};
+  }
+  const first = cs.find(c=>!MJ_RULE_SB.has(c) && !BOX_500.has(c)) || cs[0];
+  return {unk: first==='EDU' ? '교육 세트' : (SKU_NAME[first]||'기타 상품').replace(/\s*\(.*/,'')};
+}
+function addBoxCount(s, c){
+  const b = s.bx = s.bx || {sb:0, b500:{}, unk:new Set()};
+  b.sb += c.sb||0; for(const k in c.b500||{}) b.b500[k] = (b.b500[k]||0) + c.b500[k]; if(c.unk) b.unk.add(c.unk);
+}
+// {v:상자 수, by:'man' 직접 넣음 | 'auto' 원칙대로 계산 | 'chk' 사람이 확인할 것, why}
+function boxInfo(s){
+  const m = boxMarksOf(s)[0], b = s.bx;
+  if(m) return m.ids.length < prnIds(s).length ? {v:m.v, by:'chk', why:'주문이 추가됨'} : {v:m.v, by:'man', why:''};
+  if(s.isExtra || !b) return {v:1, by:'auto', why:''};
+  const unk = [...b.unk], n500 = Object.assign({}, b.b500), e = s.memoOff ? {} : memoEntry(s)||{}; let ct = 0, sb = b.sb;
+  for(const c of e.products||[]){                         // 서비스로 넣는 제품도 같은 상자에 들어간다
+    const q = Number((e.qty||{})[c])||1;
+    if(MJ_RULE_SB.has(c)) sb += q; else if(BOX_500.has(c)) n500[c] = (n500[c]||0) + q; else unk.push('서비스 '+(SKU_NAME[c]||'제품').replace(/\s*\(.*/,''));
+  }
+  for(const k in n500){ if(n500[k] % BOX_CARTON) unk.push('500ml 낱병'); else ct += n500[k] / BOX_CARTON; }
+  const v = Math.ceil(sb / BOX_SB) + ct;
+  if(unk.length || v < 1 || v > 20) return {v:1, by:'chk', why:[...new Set(unk)].join(', ') || '수량 확인'};
+  return {v, by:'auto', why:[sb?`스킨부스터 ${sb}박스`:'', ct?`500ml ${ct}카톤`:''].filter(Boolean).join(' + ')};
+}
+const boxOf = s => boxInfo(s).v;
 const boxTotal = () => shops.filter(s=>s.include && !s.done).reduce((a,s)=>a+boxOf(s),0);
 async function setBox(i, el){
   const s = shops[i], v = Number(el.value); if(!s) return;
   if(!Number.isInteger(v) || v<1 || v>20){ el.value = boxOf(s); prnToast('⚠ 상자 수는 1부터 20까지 넣어 주세요', null, true); return; }
   const ids = prnIds(s), date = s.isExtra ? s.extraKey.split('|')[0] : (s.sheetDate || memoDateKey());
-  const k = s.isExtra ? s.extraKey+'|B' : date+'|'+s.key+'|B|'+ids[0], old = boxMarksOf(s).map(m=>m.k).filter(x=>x!==k || v===1);
+  const k = s.isExtra ? s.extraKey+'|B' : date+'|'+s.key+'|B|'+ids[0], old = boxMarksOf(s).map(m=>m.k).filter(x=>x!==k);
   try{
     const list = old.map(x=>[x, null]);
-    if(v>1) list.unshift([k, {date, name:s.name, recv:s.recv, addr:s.addr, memo:'상자 '+v+(s.isExtra?'':' #'+ids.join(',')), products:[]}]);
+    list.unshift([k, {date, name:s.name, recv:s.recv, addr:s.addr, memo:'상자 '+v+(s.isExtra?'':' #'+ids.join(',')), products:[]}]);
     if(list.length) await saveMarks(list);
   }catch(e){ prnToast('⚠ 상자 수를 저장하지 못했습니다. ('+e.message+')', null, true); }
   BOXM.src = null; el.value = boxOf(s); boxSum();
 }
 function boxSum(){ const e = document.getElementById('boxSum'); if(e) e.textContent = `📦 송장 합계 ${boxTotal()}장`; }
 // 오른쪽 순서도(flow.html)가 읽는 현재 상태
-window.flowState = () => ({date:curDate, loaded:RAW.length>0, boxes:boxTotal(), shops:shops.map(s=>({id:prnIds(s).join(','), include:s.include!==false, name:s.name, done:!!s.done, extra:!!s.isExtra, box:boxOf(s), printed:!!(prnInfo(s) && !prnInfo(s).chg), sig:prnSig(s)}))});
+window.flowState = () => ({date:curDate, loaded:RAW.length>0, boxes:boxTotal(), shops:shops.map(s=>({id:prnIds(s).join(','), include:s.include!==false, name:s.name, done:!!s.done, extra:!!s.isExtra, ord:String(s.lastOrd||''), box:boxOf(s), bx:boxInfo(s), printed:!!(prnInfo(s) && !prnInfo(s).chg), sig:prnSig(s)}))});
 window.flowFlush = flushMemoSave;
+// 순서도 Step 5가 읽는 날짜별 현황 (추가발송 제외): 아직 안 보낸 샵 수, 전체 주문 번호
+window.flowDays = () => {
+  const by = new Map(), ids = [];
+  RAW.forEach(r=>{
+    if(COLS.poid) ids.push(String(r[COLS.poid]));
+    const d = groupDate(r), k = d ? dkey(d) : UNSHIPPED;
+    if(!by.has(k)) by.set(k, new Set());
+    if(shipState(r) !== 'S') by.get(k).add(shipKey(r));
+  });
+  return {ids, days:[...by].map(([date,w])=>({date, wait:w.size})).sort((a,b)=>a.date.localeCompare(b.date))};
+};
+window.flowOpen = k => { const b = document.querySelector(`.dateBtn[data-k="${k}"]`); if(!b) return false; b.click(); $('#shopList').scrollIntoView({block:'center'}); return true; };
 // 로이스파셀 실제 접수 파일: 넘겨받은 명세서만, 가리지 않은 진짜 이름·주소로 만든다 (추가발송·발송 완료는 만들 수 없다)
 window.flowFile = async ids => {
   const all = cjShopLines(), out = ids.map(id=>{
@@ -1602,6 +1655,7 @@ function accumShopRow(map, mapKey, r){
     main = ci.title; sub = ci.pack > 1 ? `${ci.pack}개 구성 × ${qty}세트` : optTxt;
     qty *= ci.pack;
   }
+  addBoxCount(s, boxCount(r[COLS.opt], r[COLS.prod], Number(r[COLS.qty])||1));
   let kitRows = null;                      // 오프라인 행사 세트: 구성품을 표로 (promoCase 의 rows)
   { const pc = promoCase(r[COLS.opt], r[COLS.prod]); if(pc){ main = pc.title; if(pc.rows){ kitRows = pc.rows; sub = pc.edu + ' 포함'; } else sub = '구성: ' + pc.text; } }   // 마이크로젝션 프로모션 CASE: 실제로 담을 제품을 아랫줄에
   { const rc = mjRuleCount(r[COLS.opt], r[COLS.prod], qty); s.rule = s.rule || {mj:0, sb:0}; s.rule.mj += rc.mj; s.rule.sb += rc.sb; }
@@ -2582,7 +2636,7 @@ function cjFmt(col, v){
 }
 function openCj(){
   if(!curDate || !RAW.length) return;
-  cjLines = cjShopLines(true);   // 추가발송만 — 네이버 주문을 넣으면 Step 12와 이중 접수가 된다
+  cjLines = cjShopLines(true);   // 추가발송만 — 네이버 주문을 넣으면 Step 14와 이중 접수가 된다
   const label = curDate===UNSHIPPED ? '미발송' : dfmt(curDate);
   $('#cjSub').textContent =
     `${label} · ${cjLines.length}곳 · 송장 합계 ${cjLines.reduce((a,l)=>a+l[17],0)}장 (추가발송만, 네이버 주문은 들어 있지 않습니다)`;
@@ -2845,7 +2899,8 @@ async function reloadLatest(){
   // 순서도(flow.html) 안에서는 전체 인쇄를 Step 9가 맡는다. 단독 화면에서는 여기 버튼을 그대로 쓴다
   // 노트북 대시보드는 서비스·메모 전용 — 인쇄와 접수 파일 버튼을 숨긴다 (2026-12-29)
   if(CLOUD) document.body.classList.add('noOut');
-  if(!CLOUD && window.parent !== window) $('#printBtn').style.display = 'none';
+  // 주문 직접 불러오기도 순서도 안에서는 Step 5가 맡는다 (이 버튼을 대신 누른다)
+  if(!CLOUD && window.parent !== window) document.body.classList.add('inFlow');
   $('#cjBtn').onclick = openCj;
   $('#cjDl').onclick = downloadCj;
   $('#allCsvBtn').onclick = downloadAllCsv;
