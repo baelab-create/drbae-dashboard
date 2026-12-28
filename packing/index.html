@@ -690,13 +690,12 @@
     <p class="sub">BAE Lab · 택배 포장 프로그램</p>
 
     <div class="step">STEP 1 · 엑셀 (자동 로딩)</div>
-    <div id="drop">
-      최신 엑셀이 <b>자동으로</b> 불러와집니다.<br>
-      <span style="font-size:11px;">수동 교체는 파일을 끌어다 놓거나 클릭</span>
+    <div id="drop" style="display:none">  <!-- 자동 로딩이 실패했을 때만 보인다 -->
+      엑셀 파일을 끌어다 놓거나 클릭
       <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none">
     </div>
     <div id="fileInfo"></div>
-    <button id="reloadBtn" style="width:100%;margin-top:12px;padding:10px;font-size:12px;cursor:pointer;font-family:inherit;">🔄 최신 엑셀 다시 불러오기</button>
+    <button id="reloadBtn" style="width:100%;margin-top:12px;padding:10px;font-size:12px;cursor:pointer;font-family:inherit;">🔄 주문 직접 불러오기</button>
     <div id="reloadNew" role="status" style="display:none;margin-top:8px;font-size:13px;line-height:1.5;"></div>
 
     <div class="step">🔍 검색 <small style="font-weight:400">(샵·수취인·연락처·주소 → 과거 명세서 모아보기)</small></div>
@@ -928,11 +927,13 @@ async function autoLoad(silent){
       label = '자동 로딩 · ' + new Date().toLocaleString('ko-KR', {hour12:false});
     }
     if(!processArrayBuffer(buf, label, false)) throw new Error('엑셀 파싱 실패');
+    $('#drop').style.display = 'none';
     return true;
   }catch(err){
     if(!silent){
+      $('#drop').style.display = '';
       info.style.display='block'; info.style.color='var(--or-ink)';
-      info.textContent = '⚠ 자동 로딩 실패 — 아래로 직접 업로드하세요. (' + err.message + ')';
+      info.textContent = '⚠ 자동 로딩 실패 — 위 칸으로 직접 업로드하세요. (' + err.message + ')';
     }
     console.warn('autoLoad 실패:', err);
     return false;
