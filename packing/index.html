@@ -2277,9 +2277,11 @@ function persistMemo(s, text, products, qty){
                                     ...(isX ? {type:'extra', qty:q} : {})});
     const post = CLOUD ? async ()=>{
       if(!CDB) throw new Error('클라우드 연결 없음');
-      await CDB.collection('packing_memos').doc(await memoDocId(k)).set(cloudData({
-        key:k, entry:entrySnap, deleted:!entrySnap, updatedAt:Date.now(), by:'대시보드'}, 'serverAt'));
-      if(PENDING_MEMO && PENDING_MEMO.k === k) PENDING_MEMO = null;
+      let late;                                            // 인터넷이 끊기면 Firestore 는 답 없이 계속 기다린다 → 10초면 실패로 알린다
+      await Promise.race([CDB.collection('packing_memos').doc(await memoDocId(k)).set(cloudData({
+        key:k, entry:entrySnap, deleted:!entrySnap, updatedAt:Date.now(), by:'대시보드'}, 'serverAt')),
+        new Promise((_,no)=>{ late = setTimeout(()=>no(new Error('10초 동안 응답 없음')), 10000); })]).finally(()=>clearTimeout(late));
+      if(PENDING_MEMO && PENDING_MEMO.k === k && PENDING_MEMO.entry === entrySnap) PENDING_MEMO = null;   // 보내는 사이에 더 고쳤으면 그 편집은 남긴다
     } : async ()=>{
       const res = await fetch('/api/memo', {method:'POST',
         headers:{'Content-Type':'application/json'}, body:payload});
@@ -2294,11 +2296,15 @@ function persistMemo(s, text, products, qty){
     buildShops();   // 명세서 메모 박스 + 차트 '서비스 제공' 마커 갱신
   };
   if(CLOUD) PENDING_MEMO = {k, entry: entrySnap};
-  if(CLOUD) memoSaveState('✎ 아직 안 보냄 — 「포장 PC로 보내기」를 눌러 주세요');   // 대시보드: 버튼을 눌러야 전송 (교수님 2026-10-16 — 자주 있는 일이 아니라 실시간 대신 확실하게)
+  if(CLOUD){   // 대시보드: 명세서에 바로 보여 주고 1.5초 뒤 저절로 보낸다. 버튼을 눌러야만 보내던 때는 반응이 없어 보이고 메모가 안 넘어갔다 (2026-12-29)
+    memoSaveState('포장 PC로 보내는 중…');
+    clearTimeout(memoViewTimer); memoViewTimer = setTimeout(buildShops, 250);
+    memoSaveTimer = setTimeout(memoSaveRun, 1500);
+  }
   else memoSaveTimer = setTimeout(memoSaveRun, 500);                               // 포장 PC: 0.5초 뒤 자동 저장
 }
-/* 저장 대기 중인 메모를 즉시 저장 — 포장 PC: 입력칸을 떠나거나 탭을 숨기거나 창을 닫을 때 / 대시보드: 「포장 PC로 보내기」 버튼 또는 샵 전환 때 (2026-10-16) */
-let memoSaveRun = null;
+/* 저장 대기 중인 메모를 즉시 저장 — 입력칸을 떠나거나 탭을 숨기거나 창을 닫을 때, 대시보드는 「포장 PC로 보내기」 버튼과 샵 전환 때도 */
+let memoSaveRun = null, memoViewTimer = null;
 function flushMemoSave(){ if(memoSaveRun){ clearTimeout(memoSaveTimer); memoSaveRun(); } }
 /* 메모 저장 상태 표시 — 대시보드에서는 '포장 PC로 전송됨 HH:MM' 까지 보여 저장 여부를 바로 알 수 있게 */
 function memoSaveState(txt){
@@ -2916,11 +2922,9 @@ async function reloadLatest(){
     $('#memoText').insertAdjacentElement('afterend', b);
     $('#memoShop').addEventListener('change', flushMemoSave);
     window.addEventListener('beforeunload', e=>{ if(memoSaveRun){ e.preventDefault(); e.returnValue = ''; } });   // 안 보낸 메모가 있으면 닫기 전에 묻는다
-  }else{
-    $('#memoText').addEventListener('blur', flushMemoSave);
-    document.addEventListener('visibilitychange', ()=>{ if(document.hidden) flushMemoSave(); });
-    window.addEventListener('beforeunload', flushMemoSave);
-  }
+  }else window.addEventListener('beforeunload', flushMemoSave);
+  $('#memoText').addEventListener('blur', flushMemoSave);
+  document.addEventListener('visibilitychange', ()=>{ if(document.hidden) flushMemoSave(); });
   $('#cjClose').onclick = ()=>$('#cjOverlay').classList.remove('open');
   let searchTimer = null;
   $('#searchBox').addEventListener('input', ()=>{
