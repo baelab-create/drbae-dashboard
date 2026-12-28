@@ -2841,6 +2841,8 @@ async function reloadLatest(){
 (function(){
   const rb = document.querySelector('#reloadBtn');
   if(rb) rb.addEventListener('click', reloadLatest);
+  // 순서도(flow.html) 안에서는 전체 인쇄를 Step 9가 맡는다. 대시보드와 단독 화면에서는 여기 버튼을 그대로 쓴다
+  if(!CLOUD && window.parent !== window) $('#printBtn').style.display = 'none';
   $('#cjBtn').onclick = openCj;
   $('#cjDl').onclick = downloadCj;
   $('#allCsvBtn').onclick = downloadAllCsv;
