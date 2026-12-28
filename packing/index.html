@@ -677,6 +677,9 @@
     #panel{width:auto; flex:0 0 auto; margin:12px; height:auto; position:static;}
     #stage{overflow-x:auto; align-items:flex-start;}
   }
+  .bxl{display:inline-flex; align-items:center; font-size:12px;}
+  .bxl input{width:38px; padding:3px 2px 3px 5px; margin-left:2px; border:1px solid #8F99AB; border-radius:7px; background:#fff; color:#2B313D; font:700 13px inherit; font-family:inherit;}
+  #boxSum{font-size:13px; font-weight:800; padding:8px; color:var(--bl-ink);}
 </style>
 </head>
 <body>
@@ -1379,6 +1382,58 @@ async function saveMark(k, entry){
   if(entry) MEMOS[k] = entry; else delete MEMOS[k];
   PRN.src = null;
 }
+/* ── 📦 상자 수 — 메모 저장소의 별도 항목(키 끝 |B|상품주문번호, 추가발송은 |B). 기본 1은 저장하지 않는다. 메모·발송 내역으로 세지 않는다. */
+const isBoxMark = k => /\|B(\|[^|]*)?$/.test(k);
+let BOXM = {src:null, n:-1, list:[]};
+function boxMarks(){
+  const keys = Object.keys(MEMOS);
+  if(BOXM.src !== MEMOS || BOXM.n !== keys.length) BOXM = {src:MEMOS, n:keys.length, list:keys.filter(isBoxMark).map(k=>{
+    const t = String(MEMOS[k].memo||''), m = /^상자 (\d+)/.exec(t);
+    return m && {k, v:+m[1], ids: k.endsWith('|B') ? ['X:'+k.slice(0,-2)] : (t.split('#')[1]||'').split(',').filter(Boolean)};
+  }).filter(Boolean)};
+  return BOXM.list;
+}
+// 적어 둔 주문이 모두 이 명세서에 있을 때만 쓴다 → 먼저 보낸 명세서의 상자 수가 추가 주문 명세서로 넘어가지 않는다
+const boxMarksOf = s => { const ids = new Set(prnIds(s)); return boxMarks().filter(m=>m.ids.length && m.ids.every(i=>ids.has(i))).sort((a,b)=>b.ids.length-a.ids.length); };
+const boxOf = s => (boxMarksOf(s)[0]||{v:1}).v;
+const boxTotal = () => shops.filter(s=>s.include && !s.done).reduce((a,s)=>a+boxOf(s),0);
+async function setBox(i, el){
+  const s = shops[i], v = Number(el.value); if(!s) return;
+  if(!Number.isInteger(v) || v<1 || v>20){ el.value = boxOf(s); prnToast('⚠ 상자 수는 1부터 20까지 넣어 주세요', null, true); return; }
+  const ids = prnIds(s), date = s.isExtra ? s.extraKey.split('|')[0] : (s.sheetDate || memoDateKey());
+  const k = s.isExtra ? s.extraKey+'|B' : date+'|'+s.key+'|B|'+ids[0], old = boxMarksOf(s).map(m=>m.k).filter(x=>x!==k || v===1);
+  try{
+    const list = old.map(x=>[x, null]);
+    if(v>1) list.unshift([k, {date, name:s.name, recv:s.recv, addr:s.addr, memo:'상자 '+v+(s.isExtra?'':' #'+ids.join(',')), products:[]}]);
+    if(list.length) await saveMarks(list);
+  }catch(e){ prnToast('⚠ 상자 수를 저장하지 못했습니다. ('+e.message+')', null, true); }
+  BOXM.src = null; el.value = boxOf(s); boxSum();
+}
+function boxSum(){ const e = document.getElementById('boxSum'); if(e) e.textContent = `📦 송장 합계 ${boxTotal()}장`; }
+// 오른쪽 순서도(flow.html)가 읽는 현재 상태
+window.flowState = () => ({date:curDate, loaded:RAW.length>0, boxes:boxTotal(), shops:shops.map(s=>({id:prnIds(s).join(','), include:s.include!==false, name:s.name, done:!!s.done, extra:!!s.isExtra, box:boxOf(s), printed:!!(prnInfo(s) && !prnInfo(s).chg), sig:prnSig(s)}))});
+window.flowFlush = flushMemoSave;
+// 로이스파셀 실제 접수 파일: 넘겨받은 명세서만, 가리지 않은 진짜 이름·주소로 만든다 (추가발송·발송 완료는 만들 수 없다)
+window.flowFile = async ids => {
+  const all = cjShopLines(), out = ids.map(id=>{
+    const s = shops.find(x=>!x.isExtra && !x.done && x.include && prnIds(x).join(',')===id);
+    if(!s) throw new Error('보낼 명세서에서 찾지 못한 샵이 있습니다.');
+    const line = all.filter(l=>l[0]===prnIds(s)[0]);
+    if(line.length!==1) throw new Error(s.name+': 접수할 줄이 1줄이 아닙니다.');
+    const lack = [[6,'받는 사람'],[7,'전화번호'],[11,'주소']].filter(x=>!String(line[0][x[0]]).trim()).map(x=>x[1]);
+    if(lack.length) throw new Error(s.name+': 빈칸이 있습니다 ('+lack.join(', ')+')');
+    return line[0];
+  });
+  if(!out.length) throw new Error('접수할 샵이 없습니다.');
+  const ws = XLSX.utils.aoa_to_sheet([[CJ_NOTICE], CJ_HEAD].concat(out)), wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '발주발송관리');
+  return await cjSave(wb, '실제접수_CJ접수_' + dkey(new Date()) + '_' + new Date().toTimeString().slice(0,5).replace(':','') + '.xlsx');
+};
+window.flowSetBox = async (id, v)=>{           // 순서도 Step 10에서 넣은 상자 수 → 왼쪽 📦 칸과 같은 곳에 저장. 저장된 값을 돌려준다
+  const i = shops.findIndex(s=>prnIds(s).join(',')===id); if(i<0) return null;
+  const e = document.querySelector('.bxl input[data-b="'+i+'"]') || {};
+  e.value = v; await setBox(i, e); return boxOf(shops[i]);
+};
 const trackOf = r => COLS.track ? String(r[COLS.track]||'').trim() : '';
 function shipState(r){
   if(!COLS.track) return '';
@@ -1660,8 +1715,11 @@ function renderShopList(){
     return `${hd}<div class="shopRow${s.done?' done':''}">${rb}
       ${dp}${xb}${sd}${s.consumer?'<span class="csDot">개인</span> ':''}${s.yePromo?(ye26(s)?'<span class="yeDot" title="연말 프로모션 · 2026년 주문 '+ye26(s)+'건">❄</span> ':yeOk(s)?'<span class="yeDot" title="연말 프로모션 · 본사 확인 완료">❄</span> ':'<span class="yeDot no" title="연말 프로모션 · 2026년 주문 내역 없음">❄ 26년 주문 없음</span> '):''}<span class="nm" title="${s.name}">${s.name}</span>
       <span class="qty">${q}개</span>
+      ${s.done ? '' : `<label class="bxl" title="상자 수">📦<input type="number" min="1" max="20" value="${boxOf(s)}" data-b="${i}" aria-label="${esc(s.name)} 상자 수"></label>`}
       ${PRINT_BTN(s, i)}</div>`;
-  }).join('');
+  }).join('') + (nWait ? '<div id="boxSum"></div>' : '');
+  boxSum();
+  box.querySelectorAll('.bxl input').forEach(e=>e.onchange=()=>setBox(+e.dataset.b, e));
   box.querySelectorAll('button').forEach(b=>b.onclick=()=>printOne(+b.dataset.p));
   $('#printBtn').disabled = !shops.length;
   $('#printBtn').textContent = mix ? `🖨 포장할 ${nWait}장 인쇄 (A4)` : '🖨 전체 인쇄 (A4)';
@@ -2505,6 +2563,7 @@ const CJ_COLS = ['상품주문번호','주문번호','배송방법','택배사',
 // 숫자로 쓰면 엑셀에서 지수표기·앞자리 0 소실이 생기는 컬럼 → 텍스트로 강제
 const CJ_TEXT_COLS = new Set(['상품주문번호','주문번호','송장번호','수취인연락처1']);
 let cjSkipped = 0;       // 발송 완료라 접수 파일에서 뺀 행 수
+let cjLines = [];     // 접수 파일에 들어갈 줄 (명세서 1장 = 1줄)
 let cjCurrent = [];   // 미리보기 중인 행 (다운로드용)
 
 function cjHeaderMap(){
@@ -2547,6 +2606,7 @@ function cjRows(){
     const e = MEMOS[s.extraKey]||{};
     const row = {};
     put(row,'수취인명', s.recv); put(row,'통합배송지', s.addr);
+    put(row,'수취인연락처1', s.phone);   // 추가발송 명세서에 표시되는 번호와 같은 번호
     put(row,'배송방법','택배,등기,소포');
     put(row,'상품명','[추가발송] '+(e.products||[]).map(c=>(SKU_NAME[c]||c)+(((e.qty||{})[c]||1)>1?' x'+(e.qty||{})[c]:'')).join(', '));
     put(row,'수량', (e.products||[]).reduce((a,c)=>a+((e.qty||{})[c]||1),0));
@@ -2560,33 +2620,61 @@ function openCj(){
   if(!curDate || !RAW.length) return;
   if(!askAllSent('CJ 접수를')) return;
   const H = cjHeaderMap();
-  cjCurrent = cjRows();
+  cjCurrent = cjRows(); cjLines = cjShopLines();
   const label = curDate===UNSHIPPED ? '미발송' : dfmt(curDate);
   $('#cjSub').textContent =
-    cjSkipped ? `${label} · ${cjCurrent.length}행 (포장할 것만 · 이미 보낸 ${cjSkipped}행 제외)`
-              : `${label} · 샵 ${shops.length}곳 · ${cjCurrent.length}행 (해당 발송일 전체)`;
-  $('#cjBody').innerHTML = '<table><thead><tr>'
-    + CJ_COLS.map(c=>`<th>${c}</th>`).join('')
-    + '</tr></thead><tbody>'
-    + cjCurrent.map(r=>'<tr>'
-        + CJ_COLS.map(c=>`<td>${esc(cjFmt(c, H[c] ? r[H[c]] : ''))}</td>`).join('')
-        + '</tr>').join('')
-    + '</tbody></table>';
+    `${label} · ${cjLines.length}곳 · 송장 합계 ${cjLines.reduce((a,l)=>a+l[17],0)}장` + (cjSkipped ? ' (이미 보낸 것 제외)' : '');
+  const show = CJ_HEAD.map((c,i)=>i).filter(i=>i<13 || i>16);
+  $('#cjBody').innerHTML = '<table><thead><tr>' + show.map(i=>`<th>${esc(CJ_HEAD[i])}</th>`).join('') + '</tr></thead><tbody>'
+    + cjLines.map(l=>'<tr>' + show.map(i=>`<td>${esc(l[i])}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
   $('#cjOverlay').classList.add('open');
 }
-function downloadCj(){
-  const H = cjHeaderMap();
-  const aoa = [CJ_COLS.slice()];
-  cjCurrent.forEach(r=>aoa.push(CJ_COLS.map(c=>{
-    const v = cjFmt(c, H[c] ? r[H[c]] : '');
-    return CJ_TEXT_COLS.has(c) ? String(v) : v;
-  })));
+// 네이버 '선택주문발주발송관리' 엑셀과 같은 틀: 1행 안내문, 2행 제목, 주문은 3행부터 (로이스파셀 '타이틀있음 2')
+// 뒤 4칸(금액)은 로이스파셀이 읽지 않으므로 제목만 두고 비운다
+const CJ_NOTICE = '포장 PC 발송 명세서 프로그램에서 만든 접수 파일 (1행 안내문, 2행 제목, 3행부터 주문)';
+const CJ_TAIL = ['1년 주문금액','상품가격','최종 상품별 총 주문금액','정산예정금액'];
+// A~Q열은 네이버와 같고, 로이스파셀 양식에 맞춰 R열 박스수량, S열 고객주문번호를 덧붙인다
+const CJ_HEAD = CJ_COLS.concat(CJ_TAIL, ['박스수량','고객주문번호']);
+const CJ_ITEM_MAX = 100;                       // 내품명이 길어 접수가 막히지 않게 자른다
+function cjShopLines(){
+  const H = cjHeaderMap(), skip = shipMix();
+  return shops.filter(s=>s.include && !(skip && s.done)).map(s=>{
+    const items = [...s.items.values()], ids = s.isExtra ? [] : prnIds(s);
+    const first = s.isExtra ? null : RAW.find(r=>poidOf(r)===ids[0]);
+    let txt = items.map(i=>(i.sub||i.main)+' x'+i.qty).join(', ') || '추가발송';
+    if(txt.length > CJ_ITEM_MAX) txt = txt.slice(0, CJ_ITEM_MAX-1)+'…';
+    const id = s.isExtra ? '추가발송' : String(ids[0]||'');
+    return [id, String((first && H['주문번호'] && first[H['주문번호']])||''), '택배,등기,소포', '', '', curDate===UNSHIPPED ? '' : curDate,
+      s.recv, s.phone||'', s.name||'', txt, items.reduce((a,i)=>a+i.qty,0)||1, s.addr, [...s.msgs].join(' / '), '', '', '', '', boxOf(s), id];
+  });
+}
+// 접수에 꼭 필요한 칸이 빈 샵: ["샵 이름: 전화번호, 주소"]
+function cjMissing(){
+  const need = {6:'받는 사람',7:'전화번호',11:'주소'};
+  return cjLines.map(l=>[l[8]||l[6]||'이름 없음', Object.keys(need).filter(i=>!String(l[i]).trim()).map(i=>need[i])])
+    .filter(x=>x[1].length).map(x=>x[0]+': '+x[1].join(', '));
+}
+// 브라우저의 저장 창을 거치지 않고, 이 PC의 프로그램이 다운로드 폴더에 바로 저장한다. 저장된 파일 이름을 돌려준다
+async function cjSave(wb, name){
+  if(CLOUD){ XLSX.writeFile(wb, name); return name; }          // 대시보드에서는 브라우저로 내려받는다
+  const r = await fetch('/api/cj/save', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name, data:XLSX.write(wb, {type:'base64', bookType:'xlsx'})})});
+  const j = await r.json(); if(!j.ok) throw new Error(j.error||'저장 실패');
+  return j.name;
+}
+async function downloadCj(){
+  if(!cjLines.length){ alert('접수할 주문이 없습니다.'); return; }
+  const miss = cjMissing();
+  if(miss.length && !confirm('아래 샵은 빈칸이 있어 로이스파셀 접수에서 오류가 날 수 있습니다.\n\n'
+     + miss.join('\n') + '\n\n그래도 파일을 만들까요?')) return;
+  const aoa = [[CJ_NOTICE], CJ_HEAD].concat(cjLines);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [18,18,12,10,14,19,9,14,26,34,6,46,18].map(w=>({wch:w}));
+  ws['!cols'] = [18,18,12,10,14,12,12,14,20,46,6,46,18,8,8,8,8,9,18].map(w=>({wch:w}));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '발주발송관리');
-  const fname = 'CJ접수_' + (curDate===UNSHIPPED ? '미발송_' + dkey(new Date()) : curDate) + '.xlsx';
-  XLSX.writeFile(wb, fname);
+  const fname = 'CJ접수_' + (curDate===UNSHIPPED ? '미발송_' + dkey(new Date()) : curDate) + '_' + new Date().toTimeString().slice(0,5).replace(':','') + '.xlsx';
+  try{ window.lastCjFile = await cjSave(wb, fname); prnToast('다운로드 폴더에 저장했습니다: '+window.lastCjFile); }
+  catch(e){ alert('접수 파일을 저장하지 못했습니다.\n'+e.message); }
 }
 
 /* ══════════════ 전체 발송내역 CSV (네이버 주문 + 서비스 메모 결합) ══════════════ */
@@ -2622,7 +2710,7 @@ function downloadAllCsv(){
       g(r,'통합배송지'), g(r,'배송메세지'), g(r,'주문번호'), g(r,'상품주문번호'), '']);
   });
   Object.entries(MEMOS).forEach(([mk,m])=>{
-    if(isPrintMark(mk)) return;               // 인쇄 표시는 발송 내역이 아니다
+    if(isPrintMark(mk) || isBoxMark(mk)) return;               // 인쇄 표시는 발송 내역이 아니다
     const ent = ENT.find('A:'+memoShopKey(mk, m));
     const merged = rep.get(ent) || m.name || '';
     const gubun = m.type==='extra' ? '추가발송' : '서비스';
@@ -2716,7 +2804,7 @@ async function checkVersion(){
     b.textContent = '프로그램 새 버전이 받아졌습니다 — 메모 입력을 마치면 자동으로 새로고침됩니다.';
     return;
   }
-  location.reload();
+  (!CLOUD && window.parent !== window ? window.parent : window).location.reload();   // 순서도 안에서 열렸으면 순서도까지 새로고침
 }
 function startAutoWatch(){
   clearInterval(autoWatchTimer);
