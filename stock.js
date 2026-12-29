@@ -34,6 +34,9 @@ const PACK = {EXO_BLUE:27, PDRN:27, TOCO_LIQ:27, EXO_BLACK:27, LIQMASK:27, CALCI
 /* 스토어 '1박스' 상품에 들어 있는 병 수, 마이크로젝션 1박스의 스탬프 수 */
 const SALEBOX = {SCALP_S:18, SCALP_B:18, GEL500:18, GEL150:15};
 const MJ_BOX = 5;
+/* 스킨부스터 6종 생산일(mfg)·사용기한(exp) — 2026-12-30 교수님 자료. 생산일은 사용기한에서 3년을 역산한 날짜. 새 생산분이 들어오면 이 표만 고친다 */
+const LOT = {EXO_BLUE:{mfg:'2026.09.28', exp:'2029.09.28'}, PDRN:{mfg:'2026.04.21', exp:'2029.04.21'}, TOCO_LIQ:{mfg:'2026.04.21', exp:'2029.04.21'},
+             CALCI:{mfg:'2025.12.21', exp:'2028.12.21'}, LIQMASK:{mfg:'2025.12.21', exp:'2028.12.21'}, EXO_BLACK:{mfg:'2026.08.12', exp:'2029.08.12'}};
 /* 같은 실물을 가리키는 코드 — 헤어 토닉 500ml = 스칼프 부스터 500ml (2026-12-14 스칼프 부스터로 통일) */
 const ALIAS = {TOCO_BRN:'TOCO_LIQ', HAIR_T:'SCALP_B'};
 const canon = c => ALIAS[c] || c;
@@ -287,6 +290,7 @@ const CSS = `
 .stk-nm{display:flex;align-items:center;gap:8px;font-weight:800}
 .stk-nm i{width:9px;height:9px;border-radius:50%;background:var(--c,#999);flex:none}
 .stk-nm small{font-weight:600;color:#9AA1AB;font-size:11px}
+.stk-lot{display:block;margin:3px 0 0 17px;font-size:11.5px;font-weight:600;color:#7A828E}.stk-lot b{font-weight:800;color:#2A2E36}
 .stk-t td.cur{font-size:15px;font-weight:900}
 .stk-t td.av{font-size:15px;font-weight:900;color:var(--neu-blue,#2F80ED)}
 .stk-t td .sub{display:block;font-size:10.5px;font-weight:600;color:#9AA1AB}
@@ -388,7 +392,7 @@ function render(){
   </div>`;
 
   h += `<div class="stk-panel"><h3>제품별 재고</h3>
-  <p class="hint">현재고 = 실사 재고 + 입고 − 주문 출고 − 서비스 출고 (실사 시각 이후 발송분만). 가용 재고 = 현재고 − 미발송 접수분. 제품 줄을 누르면 차감 내역이 펼쳐집니다.${c.noBase?` <b style="color:#D2691E">실사 재고를 아직 넣지 않은 품목 ${c.noBase}개</b> — 「재고 실사 입력」으로 지금 창고 수량을 넣어 주세요.`:''}</p>`;
+  <p class="hint">현재고 = 실사 재고 + 입고 − 주문 출고 − 서비스 출고 (실사 시각 이후 발송분만). 가용 재고 = 현재고 − 미발송 접수분. 제품 줄을 누르면 차감 내역이 펼쳐집니다. 스킨부스터 생산일은 사용기한에서 3년을 역산한 날짜입니다.${c.noBase?` <b style="color:#D2691E">실사 재고를 아직 넣지 않은 품목 ${c.noBase}개</b> — 「재고 실사 입력」으로 지금 창고 수량을 넣어 주세요.`:''}</p>`;
   if(EDIT) h += `<div class="stk-bar">
       <span>재고 실사 입력</span>
       <label>실사 시각 <input type="datetime-local" class="stk-in" id="stk-when" value="${E(keep&&keep.when||nowLocal())}"></label>
@@ -415,7 +419,7 @@ function render(){
       const stTxt = {ok:'정상', low:'부족', out:'품절', none:'미입력'}[s.st];
       const z = v => v ? '' : ' dim';
       h += `<tr class="r${OPEN===sku?' on':''}" data-sku="${sku}">
-        <td><span class="stk-nm"><i style="--c:${E(R.SKU_COLOR[sku]||'#999')}"></i>${E(R.label(sku))}<small>${u}</small></span></td>
+        <td><span class="stk-nm"><i style="--c:${E(R.SKU_COLOR[sku]||'#999')}"></i>${E(R.label(sku))}<small>${u}</small></span>${LOT[sku]?`<span class="stk-lot"><b>생산 ${LOT[sku].mfg}</b> · 기한 ${LOT[sku].exp}</span>`:''}</td>
         <td>${baseCell}</td>
         <td class="${s.inn>0?'pos':s.inn<0?'neg':'dim'}">${s.base?(s.inn>0?'+':'')+fmt(s.inn):'–'}</td>
         <td class="neg${z(s.ord)}">${s.base?(s.ord?'−':'')+fmt(s.ord):'–'}</td>
@@ -614,9 +618,9 @@ async function delMove(id){
 
 function downloadCsv(){
   const c = CALC || calc(), q = v => '"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const rows = [['구분','제품','단위','실사 재고','실사 시각','입고·조정','주문 출고','서비스 출고','현재고','카톤 환산','카톤당 입수량','미발송 접수','가용 재고','안전재고','최근 30일 출고','상태','단가(원)','단가 근거','재고 금액(원)']];
+  const rows = [['구분','제품','단위','생산일(역산)','사용기한','실사 재고','실사 시각','입고·조정','주문 출고','서비스 출고','현재고','카톤 환산','카톤당 입수량','미발송 접수','가용 재고','안전재고','최근 30일 출고','상태','단가(원)','단가 근거','재고 금액(원)']];
   for(const g of R.groups) for(const sku of g.skus){ const s = c.S[sku], p = priceOf(sku);
-    rows.push([g.title, R.SKU_NAME[sku]||sku, unitOf(sku), s.base?s.base.n:'', s.base?s.base.at||s.base.date:'', s.base?s.inn:'', s.base?s.ord:'', s.base?s.svc:'',
+    rows.push([g.title, R.SKU_NAME[sku]||sku, unitOf(sku), LOT[sku]?LOT[sku].mfg:'', LOT[sku]?LOT[sku].exp:'', s.base?s.base.n:'', s.base?s.base.at||s.base.date:'', s.base?s.inn:'', s.base?s.ord:'', s.base?s.svc:'',
       s.cur==null?'':Math.round(s.cur*10)/10, s.cur==null?'':cartons(sku, s.cur), PACK[sku]||'', s.pend, s.avail==null?'':Math.round(s.avail*10)/10, s.low==null?'':s.low, Math.round(s.out30*10)/10, {ok:'정상',low:'부족',out:'품절',none:'미입력'}[s.st],
       p?p.n:'', p?(p.k==='man'?'직접 입력':'주문 실판매가'):'', p&&s.cur!=null?Math.round(Math.max(0,s.cur)*p.n):'']); }
   const blob = new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'});
