@@ -876,8 +876,8 @@ body.nsreal .ns-realname{display:inline-block}
       <div class="st-ph">
         <h3>매출 추이</h3>
         <div class="seg">
-          <button id="tg-week" class="on">주간</button>
-          <button id="tg-month">월간</button>
+          <button id="tg-week">주간</button>
+          <button id="tg-month" class="on">월간</button>
         </div>
       </div>
       <div class="st-chart" id="trend-chart"><p class="hint" style="padding:20px">데이터를 불러오면 표시됩니다.</p></div>
@@ -885,7 +885,7 @@ body.nsreal .ns-realname{display:inline-block}
 
     <div class="st-panel">
       <div class="st-ph">
-        <h3>연도별 신고 매출 <small>홈택스 부가세 과세매출 기준</small></h3>
+        <h3>연도별 신고 매출 <small>2019~2025 홈택스 과세매출 · 2026 네이버 스토어 월별 합계</small></h3>
         <div class="seg" id="yr-seg"></div>
       </div>
       <div class="hbars" id="yr-bars" style="margin:4px 0 16px"></div>
@@ -1967,21 +1967,23 @@ function gapDays(last){
   return Math.round((new Date(Y,M-1,D)-new Date(y,m-1,d))/86400000);
 }
 /* ---------- 현황 대시보드 (주간·월간 매출 인포그래픽) ---------- */
-let stMode='week';
+let stMode='month';
+const TREND_FROM=[2026,1];                                     // 월간 매출 추이 시작 월 (이후 이번 달까지)
 const ST_C={bar:'#3B5BDB', barHot:'#2C3E9E', barSoft:'#C7D2F5', teal:'#0C8599', grid:'#EEF1F6', axis:'#6B7480'};
 const parseYMD=s=>{ const [y,m,d]=s.split('.').map(Number); return new Date(y,m-1,d); };
 const monday=d=>{ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()-((x.getDay()+6)%7)); return x; };
 const mdLabel=d=>(d.getMonth()+1)+'/'+d.getDate();
 
 function stBuckets(){
-  // DAYS(일자별 원장) → 주간 12개 · 월간 12개 연속 버킷 (빈 기간 0)
+  // DAYS(일자별 원장) → 주간 12개 · 월간 2026.01~이번 달 연속 버킷 (빈 기간 0)
   const today=new Date();
   const wk=[], mo=[];
   const w0=monday(today);
   for(let i=11;i>=0;i--){ const s=new Date(w0); s.setDate(s.getDate()-7*i);
     const e=new Date(s); e.setDate(e.getDate()+6);
     wk.push({s,e,label:mdLabel(s),full:`${mdLabel(s)}~${mdLabel(e)}`,total:0,n:0}); }
-  for(let i=11;i>=0;i--){ const d=new Date(today.getFullYear(),today.getMonth()-i,1);
+  const mSpan=(today.getFullYear()-TREND_FROM[0])*12+today.getMonth()+1-TREND_FROM[1];
+  for(let i=Math.max(mSpan,11);i>=0;i--){ const d=new Date(today.getFullYear(),today.getMonth()-i,1);
     const k=d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0');
     mo.push({k,label:String(d.getFullYear()).slice(2)+'.'+String(d.getMonth()+1).padStart(2,'0'),
       full:d.getFullYear()+'년 '+(d.getMonth()+1)+'월',total:0,n:0}); }
@@ -2040,7 +2042,7 @@ function renderCols(host, buckets, opt){
             +`<text x="${cx}" y="${bandBase-6}" text-anchor="middle" font-size="9.5" fill="${ST_C.axis}">0</text>`;
     }
     bars+=`<rect class="sth" data-i="${i}" x="${L+slot*i}" y="${T}" width="${slot}" height="${(counts?bandBase:T+ph)-T}" fill="transparent"/>`;
-    const every=buckets.length>12?2:1;
+    const every=buckets.length>13?2:1;
     if(i%every===0||i===buckets.length-1)
       labels+=`<text x="${cx}" y="${H-10}" text-anchor="middle" font-size="10.5" fill="${ST_C.axis}">${b.label}</text>`;
   });
@@ -2097,19 +2099,29 @@ const YEARLY_SALES={
   2024:[4900000,33633000,11094000,15189000,11750000,15266100,8721000,11064750,13565250,14162000,13479750,28941750],
   2025:[8662000,16490000,13173000,11615000,12985500,23541960,22878710,11702100,19172300,21619880,17857360,46669800],
 };
-let yrSel=2025, yrDone=false;
-function renderYrChart(){
-  const yy=String(yrSel).slice(2);
+/* 2026년 — 신고 자료 대신 네이버 스토어 매출(DAYS)을 월별로 합산 (데이터 로드 시마다 다시 계산) */
+const YR_LIVE=2026;
+const yrBasis=y=>y===YR_LIVE?'네이버 스토어 기준':'신고 기준';
+function calcLiveYear(){
+  const m=Array(12).fill(0);
+  DAYS.forEach(d=>{ if(d.d.startsWith(YR_LIVE+'.')) m[+d.d.slice(5,7)-1]+=d.total; });
+  if(m.some(v=>v>0)) YEARLY_SALES[YR_LIVE]=m; else delete YEARLY_SALES[YR_LIVE];
+}
+let yrSel=null;                                               // null = 가장 최근 연도
+function renderYrChart(yr){
+  const yy=String(yr).slice(2);
   renderCols(document.getElementById('yr-chart'),
-    YEARLY_SALES[yrSel].map((v,i)=>({label:yy+'.'+String(i+1).padStart(2,'0'),
-      full:yrSel+'년 '+(i+1)+'월 (신고 기준)', total:v, n:0})),
-    {aria:yrSel+'년 월별 신고 매출', hideN:true});
+    YEARLY_SALES[yr].map((v,i)=>({label:yy+'.'+String(i+1).padStart(2,'0'),
+      full:yr+'년 '+(i+1)+'월 ('+yrBasis(yr)+')', total:v, n:0})),
+    {aria:yr+'년 월별 매출 ('+yrBasis(yr)+')', hideN:true});
 }
 function renderYearly(){
-  if(yrDone){ return; } yrDone=true;
+  calcLiveYear();
   const years=Object.keys(YEARLY_SALES).map(Number).sort();
+  const last=years[years.length-1];
+  const sel=YEARLY_SALES[yrSel]?yrSel:last;
   const rows=[];
-  for(let y=years[0]; y<=2025; y++){
+  for(let y=years[0]; y<=last; y++){
     if(YEARLY_SALES[y]) rows.push({l:y+'년'+(y===2019?' (4월~)':''), v:YEARLY_SALES[y].reduce((a,b)=>a+b,0)});
     else rows.push({l:y+'년', v:null});                       // 2024 — 자료 없음
   }
@@ -2122,13 +2134,13 @@ function renderYearly(){
          <span class="ht"><i style="width:${Math.max(r.v/max*100,1)}%"></i></span>
          <span class="hv">${fmt(r.v)}</span></div>`).join('');
   const seg=document.getElementById('yr-seg');
-  seg.innerHTML=years.map(y=>`<button data-y="${y}" class="${y===yrSel?'on':''}">${y}</button>`).join('');
+  seg.innerHTML=years.map(y=>`<button data-y="${y}" class="${y===sel?'on':''}">${y}</button>`).join('');
   seg.querySelectorAll('button').forEach(b=>b.onclick=()=>{
     yrSel=+b.dataset.y;
     seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.y===yrSel));
-    renderYrChart();
+    renderYrChart(yrSel);
   });
-  renderYrChart();
+  renderYrChart(sel);
 }
 function renderStatus(){
   renderYearly();
@@ -2149,7 +2161,7 @@ function renderStatus(){
   document.getElementById('lb-year').textContent=yNow+'년 매출 (1/1~)';
   document.getElementById('s-year').textContent=fmt(ySum)+'원';
   renderSpark(document.getElementById('kw-spark'), wk, ST_C.bar);
-  renderSpark(document.getElementById('km-spark'), mo, ST_C.bar);
+  renderSpark(document.getElementById('km-spark'), mo.slice(-12), ST_C.bar);
   // 매출 추이 (주간/월간 토글)
   renderCols(tc, stMode==='week'?wk:mo, {aria:stMode==='week'?'주간 매출 추이':'월간 매출 추이', counts:true, labelAll:true});
   // 시·도별 / 제품별 TOP 8
@@ -2160,7 +2172,7 @@ function renderStatus(){
   renderHBars(document.getElementById('pd-bars'),
     PRODUCTS.filter(p=>p.c!=='BASE').sort((a,b)=>b.amt-a.amt).slice(0,8).map(p=>({l:p.n,v:p.amt})));
   // 월별 신규 납품처 (첫 주문 월 기준)
-  const nb=mo.map(m=>({...m,total:0,n:0}));
+  const nb=mo.slice(-12).map(m=>({...m,total:0,n:0}));
   SHOPS.forEach(s=>{ if(!s.first) return; const k=s.first.slice(0,7);
     const b=nb.find(x=>x.k===k); if(b){ b.total+=1; b.n+=1; } });
   const nc=document.getElementById('new-chart');
